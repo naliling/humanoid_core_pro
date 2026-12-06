@@ -8,6 +8,7 @@ import hashlib
 import json
 import math
 import re
+import shutil
 import time
 from pathlib import Path
 from typing import Any, AsyncGenerator
@@ -58,9 +59,10 @@ from .humanoid.clock import Clock
 from .humanoid.input_state import InputStateNotifier
 from .humanoid.sibling_chat import SiblingChatGuard
 from .humanoid import memory_link
+from .humanoid.datadir import adopt_legacy_data
 from .humanoid.text_utils import is_placeholder
 
-DATA_SUBDIR = ("plugin_data", "humanoid_pro")
+DATA_SUBDIR = ("plugin_data", "humanoid_core")
 
 HELP_TEXT = f"""📖 人形化核心伴侣 指令列表 (v{__version__})
 
@@ -455,7 +457,7 @@ def _append_user_nickname_rule(req: Any, nickname: str) -> None:
     cleaned = " ".join(str(nickname or "").split())
     if not cleaned:
         return
-    marker = "〔humanoid_pro:用户自设称呼优先〕"
+    marker = "〔humanoid_core:用户自设称呼优先〕"
     current = getattr(req, "system_prompt", None)
     if not isinstance(current, str):
         current = ""
@@ -1582,6 +1584,7 @@ class HumanoidCore(Star):
         super().__init__(context)
         data_root = _resolve_data_root(context)
         data_dir = data_root.joinpath(*DATA_SUBDIR)
+        adopt_legacy_data(data_root, data_dir, logger)
         self._migrate_defaults(config, data_dir)
         self._config_box = ConfigBox(config)
         self._config_version = 1

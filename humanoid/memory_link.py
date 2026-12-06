@@ -39,8 +39,9 @@ MEMORY_PLUGIN_NAMES = {
     "我会牢牢记住你",
 }
 
-#: 写回时声明自己是谁——记忆库里要能分清哪条是社交层写的、哪条是核心层写的。
-SOURCE_PLUGIN = "astrbot_plugin_humanoid_pro"
+#: 写回时声明自己是谁。Pro 版与市场版共用同一个来源名：两版使用同一份数据目录，
+#: 切换版本后记忆库里的归属不该跟着变。
+SOURCE_PLUGIN = "astrbot_plugin_humanoid_core"
 
 #: 读回来的文本上限。核心的事实块预算比主动消息紧得多（medium 档整块才 2000 字符），
 #: 记忆是「补充」，不能把身体与生活那几句挤掉。

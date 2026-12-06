@@ -1,7 +1,11 @@
 # 人形化核心伴侣 Pro
 
 > **📦 版本分区：本仓库是「完整表达版 / Pro 版」（插件 ID `astrbot_plugin_humanoid_pro`）。**
-> **插件市场版在另一个仓库：[humanoid_core_plugin](https://github.com/naliling/humanoid_core_plugin)，插件 ID `astrbot_plugin_humanoid_core`。两边数据目录不同，建议只启用一个。**
+> **插件市场版在另一个仓库：[humanoid_core_plugin](https://github.com/naliling/humanoid_core_plugin)，插件 ID `astrbot_plugin_humanoid_core`。两版共用同一份数据目录，建议只启用一个。**
+
+**Pro 版和另一版有什么不一样？** 只有表达层：亲密场景与余韵的注入保留完整描述，不做隐晦化处理；状态机、门槛、触发条件、群聊分级与安全判定与市场版完全一致，注入以外的行为没有区别。
+
+**为什么会有两个版本？** 同一套功能，两种分发场景：市场版面向公开分发，需要按插件市场的展示规范收敛措辞；Pro 版面向自行部署、自己承担内容边界的场景，保留完整表达。两版独立维护、各自递增版本。市场版仓库：https://github.com/naliling/humanoid_core_plugin （插件 ID `astrbot_plugin_humanoid_core`）。
 
 > **她有身体，有日程，有情绪。**
 > 不是一句人设，是一整天的生活。
@@ -9,7 +13,7 @@
 
 > 我快受不了了 插件弄得好难 没人反馈……没人帮助……没人推荐……问题自己找，方案自己定……再这样……窝要崩了＞︿＜难受……
 
-![version](https://img.shields.io/badge/version-v4.3.2-2563eb?style=flat-square)
+![version](https://img.shields.io/badge/version-v4.3.3-2563eb?style=flat-square)
 ![platform](https://img.shields.io/badge/platform-QQ%20%7C%20AstrBot-2ea44f?style=flat-square)
 ![python](https://img.shields.io/badge/python-3.10%2B-3776ab?style=flat-square)
 ![license](https://img.shields.io/badge/license-%E7%A7%81%E7%94%A8-blue?style=flat-square)
@@ -113,7 +117,7 @@ AstrBot 里的角色人设要先写好——日程语气与生活特质都从这
 
 填 `weather_api_key`（OpenWeather 免费档够用）；不填也能跑，只是没有天气。
 
-配置在 `data/config/astrbot_plugin_humanoid_pro_config.json`，身体状态在 `data/plugin_data/humanoid_pro/state.json`；卸载插件时这两份数据都不会被删除。依赖只有 `aiohttp`。
+配置在 `data/config/astrbot_plugin_humanoid_pro_config.json`，身体状态在 `data/plugin_data/humanoid_core/state.json`（与市场版共用，从市场版换过来或换回去都不用重新养）；4.3.2 及更早的 Pro 版数据放在 `data/plugin_data/humanoid_pro/`，首次启动会自动复制到新目录、旧目录保留。卸载插件时这些数据都不会被删除。依赖只有 `aiohttp`。
 
 ---
 
@@ -239,14 +243,14 @@ AstrBot 里的角色人设要先写好——日程语气与生活特质都从这
 ## 数据与边界
 
 - 她**不做长期记忆**：不建记忆库、不存完整聊天记录。
-- 但**会落盘几段短原文**，都在插件自己的数据目录（`data/plugin_data/humanoid_pro/state.json`；POSIX 下文件权限 `600`、目录 `700`，同机其他账号读不到）：
+- 但**会落盘几段短原文**，都在插件自己的数据目录（`data/plugin_data/humanoid_core/state.json`；POSIX 下文件权限 `600`、目录 `700`，同机其他账号读不到）：
   - 每个人**最近一条**消息的前 120 字（`last_message`），用来知道「你刚说了什么」；
   - 最近 **12 小时**内你说过的几句原话：最多 **4 条**、每条最多 **26 字**（`said`）。过了 12 小时只是**不再递给她**，不会自动从盘上删掉；
   - 她**自己**最近说过的 **5 句**话、每条最多 **200 字**（`spoke_log`），用来判「对方接没接住」。
 - 此外还有手上开着的**未完事项**（最多三条、最多放 4 天，事情了结就消失）。
 - 这些片段随每条回复递给她一句事实，**不落会话历史**：上下文被压缩掉之后它们还在。
 - `debug_mode` 打开时，情绪分析的请求会写进日志，但 `<user_message>` 里的聊天原文与「她说过的话」一律脱敏成字数，不写内容；其它日志里的 QQ 号也只留前 3 后 2。
-- 想彻底清掉：停掉插件后删 `data/plugin_data/humanoid_pro/state.json`（好感度、日程等当前状态会从头开始）。
+- 想彻底清掉：停掉插件后删 `data/plugin_data/humanoid_core/state.json`（好感度、日程等当前状态会从头开始）。
 - 装了「我会牢牢记住你」时两边会接上：每轮按你刚说的话去读这个人的记忆，她自己生活里的事真正结束时补一条回去；没装照常跑。
 
 ---
@@ -278,7 +282,7 @@ AstrBot 里的角色人设要先写好——日程语气与生活特质都从这
 
 ## 从 2.28.x 升级到 3.0.0
 
-- **数据不用迁移**：`state.json` 的结构与路径都没变，配置、角色、好感与情绪档案会原样继续；跨插件契约升到 v3（身体块不可用时数值为 `null`，只关身体轴时旧版社交层可能把 null 当数字读）；升级前备份一下 `data/plugin_data/humanoid_pro/state.json` 更稳。
+- **数据不用迁移**：`state.json` 的结构与路径都没变，配置、角色、好感与情绪档案会原样继续；跨插件契约升到 v3（身体块不可用时数值为 `null`，只关身体轴时旧版社交层可能把 null 当数字读）；升级前备份一下 `data/plugin_data/humanoid_core/state.json` 更稳。
 - **安装方式不变**：AstrBot「本地安装 zip」不覆盖同名目录——先卸载旧版（**不要勾**「删除配置」「删除数据」），再上传新包；插件 ID 没变，卸载再装不会丢配置与数据。
 - **最低版本变了**：从 3.0.0 起要求 AstrBot **4.24.0** 及以上。
 - **显示名变了**：面板里显示「人形化核心伴侣」，插件 ID 仍是 `astrbot_plugin_humanoid_pro`，数据目录与跨插件发现都不受影响。

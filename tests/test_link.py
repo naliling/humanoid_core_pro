@@ -57,11 +57,11 @@ class Harness:
 
     def __init__(self, raw=None, moment=None) -> None:
         self.root = Path(tempfile.mkdtemp())
-        (self.root / "plugin_data" / "humanoid_pro").mkdir(parents=True)
+        (self.root / "plugin_data" / "humanoid_core").mkdir(parents=True)
         self.box = ConfigBox(raw or {"timezone_city": "北京"})
         log = RecordingLogger()
         self.store = StateStore(
-            self.root / "plugin_data" / "humanoid_pro" / "state.json", lambda: 1.0, log
+            self.root / "plugin_data" / "humanoid_core" / "state.json", lambda: 1.0, log
         )
         self.store.load((moment or datetime.now(TZ)).strftime("%Y-%m-%d"), self.box.value.cycle_length)
         ctx = FakeContext()

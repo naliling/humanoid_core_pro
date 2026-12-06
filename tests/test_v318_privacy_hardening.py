@@ -122,6 +122,6 @@ class ReadmeDisclosureTest(unittest.TestCase):
     def test_readme_discloses_storage(self) -> None:
         text = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertIn("## 数据与边界", text)
-        self.assertIn("data/plugin_data/humanoid_pro/state.json", text)
+        self.assertIn("data/plugin_data/humanoid_core/state.json", text)
         self.assertIn("600", text)
         self.assertIn("700", text)

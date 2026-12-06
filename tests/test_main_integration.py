@@ -574,7 +574,7 @@ class MainIntegrationTest(unittest.IsolatedAsyncioTestCase):
         await self.star.inject_context(FakeEvent("该叫我啥？", sender=user_id, sender_name="灰凝·陌"), req)
         content = injected_text(req)
         self.assertIn("对宝宝的称呼是「宝宝」", content)
-        self.assertIn("〔humanoid_pro:用户自设称呼优先〕", req.system_prompt)
+        self.assertIn("〔humanoid_core:用户自设称呼优先〕", req.system_prompt)
         self.assertIn("之后需要称呼对方时使用「宝宝」", req.system_prompt)
         self.assertNotIn("灰凝", content)
 
@@ -590,7 +590,7 @@ class MainIntegrationTest(unittest.IsolatedAsyncioTestCase):
         req = FakeProviderRequest("")
         await self.star.inject_context(FakeEvent("在吗", sender=user_id, sender_name="灰凝"), req)
         content = injected_text(req)
-        self.assertNotIn("〔humanoid_pro:用户自设称呼优先〕", content)
+        self.assertNotIn("〔humanoid_core:用户自设称呼优先〕", content)
         self.assertIn("对灰凝的称呼是「阿哲」", content)
 
     async def test_goodbye_message_does_not_suppress_core_reply(self):
