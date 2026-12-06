@@ -1,0 +1,36 @@
+name: astrbot_plugin_humanoid_pro
+display_name: 人形化核心伴侣 Pro
+short_desc: 保留完整表达的那一半：身体、日程、情绪都不删细节。与市场版二选一安装。
+desc: |
+  这是「人形化核心伴侣」的完整表达版：精力、困意、饥饿、情绪、关系都会随时间与互动起伏，日程推着她从早到晚过完一天。
+
+  与插件市场版的区别只在表达层：亲密场景与余韵的注入保留完整描述，不做隐晦化处理。状态机、门槛、触发条件、群聊分级与安全判定与市场版完全一致。
+
+  本版与市场版是同一个插件的两半：插件 ID 不同（本版 astrbot_plugin_humanoid_pro）、数据目录不同，请只安装一个，不要同时启用。市场版仓库：https://github.com/naliling/humanoid_core_plugin
+
+  亲密场景默认关闭，需要时再开。长期记忆仍由专门的记忆插件负责。
+version: 4.3.2
+author: 娜莉灵
+repo: https://github.com/naliling/humanoid_core_pro
+astrbot_version: ">=4.24.0"
+support_platforms:
+  - aiocqhttp
+  - qq_official
+tags:
+  - 拟真
+  - 情绪
+  - 好感度
+  - 亲密状态
+  - 日程
+  - 生理模拟
+  - 生理周期
+  - 睡眠
+  - 天气
+  - 时间
+  - 位置地区
+  - 输入状态
+  - 多角色
+  - 长期记忆
+  - 穿搭
+  - 群聊
+  - 节日

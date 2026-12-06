@@ -1,0 +1,22 @@
+"""humanoid_core 的业务内核。
+
+v3 变更：支持多角色独立 Core 状态 + 过程系统。
+"""
+
+from __future__ import annotations
+
+__version__ = "4.3.2"
+
+LOG_PREFIX = "[humanoid_pro]"
+
+from .core_instance import HumanoidCoreInstance
+from .role_manager import RoleManager
+from .role_scope import RoleScope
+
+__all__ = [
+    "LOG_PREFIX",
+    "__version__",
+    "HumanoidCoreInstance",
+    "RoleManager",
+    "RoleScope",
+]

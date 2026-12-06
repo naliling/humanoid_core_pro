@@ -1,0 +1,75 @@
+{
+    "energy": 63.4,
+    "current_cycle_day": 17,
+    "last_cycle_update": "2026-08-20",
+    "last_update": "2026-08-20 21:14:07",
+    "today_date": "2026-08-20",
+    "daily_schedule": [
+        {
+            "start": "00:00",
+            "end": "07:30",
+            "event": "深度睡眠",
+            "location": "卧室",
+            "emotion": "沉睡/安详",
+            "energy_rate": 0.15
+        },
+        {
+            "start": "07:30",
+            "end": "24:00",
+            "event": "白天活动",
+            "location": "家中",
+            "emotion": "平稳",
+            "energy_rate": -0.05
+        }
+    ],
+    "_cached_weather_obj": {
+        "weather": "晴 🌡️ 31°C",
+        "env": "当前城市 [Heyuan,CN] 天气：晴"
+    },
+    "_last_weather_fetch": "2026-08-20 20:00:00",
+    "_cached_location": "Heyuan,CN",
+    "nicknames": {
+        "100000003": "娜莉灵",
+        "10086": "小十"
+    },
+    "user_last_seen": {
+        "100000003": 1780000000.0,
+        "10086": 1779000000.0
+    },
+    "last_message": {
+        "100000003": {
+            "text": "那我先睡了",
+            "timestamp": 1780000000.0
+        }
+    },
+    "_energy_noise_date": "2026-08-20",
+    "moods": {
+        "100000003": {
+            "affection": 78.5,
+            "libido": 41.2,
+            "aggression": 6.0,
+            "base_affection": 60.0,
+            "base_libido": 36.0,
+            "base_aggression": 20.0,
+            "last_interaction": 1780000000.0,
+            "turn_count": 142
+        }
+    },
+    "_mood_decay_last_run": 1780000100.0,
+    "mood_logs": {
+        "100000003": [
+            {
+                "time": "2026-08-20 19:02:11",
+                "event": "好感度上升至 78.5",
+                "affection": 78.5,
+                "libido": 41.2,
+                "aggression": 6.0
+            }
+        ]
+    },
+    "social_energy": 44.0,
+    "mood_tags": {
+        "100000003": "状态平稳，开心，亲切"
+    },
+    "_last_social_energy_reset_date": "2026-08-20"
+}
