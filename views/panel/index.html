@@ -328,7 +328,7 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem("hcpanel:" + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem("hcpanel:" + k, JSON.stringify(v)); } catch (e) {} },
 };
-const state = { role: "", user: "", boot: null, snap: null, settings: null, diag: null, self: null, goals: null, memory: null, roles: null, relations: null, page: "now" };
+const state = { role: "", user: "", boot: null, bootError: "", snap: null, settings: null, diag: null, self: null, goals: null, memory: null, roles: null, relations: null, page: "now" };
 const isObj = (v) => v && typeof v === "object" && !Array.isArray(v);
 
 function toast(msg, kind) {
@@ -434,6 +434,7 @@ async function boot() {
   try {
     const data = await call("bootstrap");
     state.boot = data;
+    state.bootError = "";
     const chip = $("#chipVer"); if (chip) chip.textContent = "v" + (data.version || "?");
     const roles = (data.roles || []).filter(function (r) { return r && r.role_id; });
     const sel = $("#roleSel");
@@ -450,7 +451,10 @@ async function boot() {
     if (chipRole) chipRole.textContent = state.role ? "角色已选" : "无角色";
     if (!roles.length) $("#pageSub").textContent = "还没有任何角色 —— 先在聊天里跑一次插件";
   } catch (e) {
-    toast("初始化失败：" + e.message, "bad");
+    /* 初始化失败必须留在页面上：只弹一次 toast，刷新后整页还是白的，
+       用户看到的就是「啥也没有」，连该去看哪都不知道。 */
+    state.bootError = String((e && e.message) || e || "初始化失败");
+    toast("初始化失败：" + state.bootError, "bad");
   }
   await refresh();
 }
@@ -545,6 +549,18 @@ function renderEmptyState() {
   const kv = function (k, v) {
     return "<div class=\"kv\"><span>" + esc(k) + "</span><span style=\"text-align:right;word-break:break-all\">" + esc(v) + "</span></div>";
   };
+  const errCard = state.bootError ? card("初始化失败了", [
+    "<div class=\"hint\" style=\"color:var(--bad,#f85149)\">" + esc(state.bootError) + "</div>",
+    "<ol class=\"plainsteps\">",
+    "<li>先确认插件版本：这条提示来自 bootstrap 接口本身，多数是前后端版本不一致。</li>",
+    "<li>装完新包要重启 AstrBot，只重载插件有时不会重新注册接口。</li>",
+    "<li>点下面的「重新读取」再试一次；还不行就去「诊断」页看详细报错。</li>",
+    "</ol>",
+    "<div style=\"display:flex;gap:8px;flex-wrap:wrap;margin-top:8px\">",
+    "<button class=\"btn primary\" data-go=\"reload\">重新读取</button>",
+    "<button class=\"btn\" data-go=\"diag\">去诊断</button>",
+    "</div>",
+  ].join(""), "角色列表拿不到，所有页签都会是空的 —— 先解决这一条") : "";
   const statusCard = card("插件状态", [
     kv("插件版本", boot.version ? "v" + boot.version : "读不到"),
     kv("AstrBot", st.astrbot_version || "读不到"),
@@ -574,7 +590,7 @@ function renderEmptyState() {
     "<button class=\"btn primary\" data-go=\"reload\">重新读取</button>",
     "</div>",
   ].join(""), "设置和诊断不依赖角色，现在就能用");
-  page.innerHTML = "<div class=\"grid\">" + statusCard + "<div class=\"grid two\">" + whyCard + bucketCard + presetCard + actCard + "</div></div>";
+  page.innerHTML = "<div class=\"grid\">" + errCard + statusCard + "<div class=\"grid two\">" + whyCard + bucketCard + presetCard + actCard + "</div></div>";
 }
 
 function renderNow(s) {
@@ -1048,6 +1064,7 @@ $("#scroll").addEventListener("click", async function (e) {
     const go = goBtn.dataset.go;
     if (go === "settings") setTab("settings");
     else if (go === "diag") setTab("diag");
+    else if (go === "reload") { boot(); return; }  /* 重新拉 bootstrap：只 refresh 会继续用上一次拿到的空角色表 */
     else refresh();
     return;
   }

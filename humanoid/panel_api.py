@@ -637,6 +637,26 @@ class PanelApi:
         except Exception:
             return None
 
+    @staticmethod
+    def _value_of(owner: Any, name: str, default: Any = None) -> Any:
+        """读一个「可能是属性、也可能是方法」的值。
+
+        CoreFacade 的 api_version / capabilities 是普通方法（api.py 里没有
+        @property），直接 getattr 拿到的是绑定方法：塞进响应会 JSON 序列化失败，
+        list(方法) 更是直接 TypeError，bootstrap 一挂页面就全空。这里统一判一次
+        callable 并调掉，读不到的返回 default。
+        """
+        try:
+            value = getattr(owner, name, default)
+        except Exception:
+            return default
+        if callable(value):
+            try:
+                return value()
+            except Exception:
+                return default
+        return value
+
     def _resolve_role(self, payload: Dict[str, Any]) -> Tuple[str, Optional[str]]:
         """返回 (role_id, error)。空就不猜：面板必须自己选一个角色。"""
         rid = str(payload.get("role_id") or "").strip()
@@ -677,8 +697,8 @@ class PanelApi:
                 "plugin": self.plugin_name,
                 "version": version,
                 "roles": roles,
-                "api_version": getattr(facade, "api_version", None) if facade is not None else None,
-                "capabilities": list(getattr(facade, "capabilities", []) or []) if facade is not None else [],
+                "api_version": self._value_of(facade, "api_version", None) if facade is not None else None,
+                "capabilities": list(self._value_of(facade, "capabilities", []) or []) if facade is not None else [],
                 "audit": self._audit.recent(10),
                 "status": self._status(),
             }

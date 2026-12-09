@@ -15,6 +15,16 @@
 >
 > ⚠️ 每次更新都有可能带来默认值变化，更新后请留意一下配置项~
 
+## v4.3.19 — 面板不再一开就白（2026-12-09）
+
+- **面板初始化不再因为读门面属性而 500。** 改动：`h_bootstrap` 里的 `api_version` / `capabilities` 改由新增的 `PanelApi._value_of()` 读取——先 `getattr`，若拿到的是可调用对象就调用一次，异常回落默认值；`capabilities` 结果再 `list()`。原因：`CoreFacade` 的这两个成员是普通方法（`humanoid/api.py` 里没有 `@property`），旧的 `getattr(facade, "capabilities", [])` 拿到的是绑定方法，`list()` 直接抛 `TypeError: 'method' object is not iterable`，bootstrap 返回 500；即使只修这一行，`api_version` 的方法对象也会在 JSON 序列化时再炸一次。页面拿不到 `roles`，十一个页签全空——用户看到的就是「一直初始化失败，要么就啥也没有」。理由：助手对「属性」和「方法」两种形态都接受，将来门面把这两个改成属性也不会退化成同一个故障；同时 `tests/test_panel_419.py` 里加了 `RealFacadeContractTest`，锁住真实门面这两个成员当前是 callable，形态再变时会先在测试里失败，而不是等到真机报 500。边界：只影响 bootstrap 的这两个字段，门面其余调用本来就是方法调用；字段保留未删，便于排查时判断前后端版本是否一致。
+- **初始化失败会显示在页面上。** 改动：`boot()` 把 bootstrap 的失败原因记进 `state.bootError`，空态页最前面多一张「初始化失败了」的卡片，写明异常文本，并给「重新读取」「去诊断」两个按钮；顶栏「重新读取」由原来的 `refresh()` 改成真正重跑 `boot()`。原因：旧实现失败时只弹一个 3.7 秒的 toast，随后 `refresh()` 因为 `state.role` 为空走进空态，页面仍是整片空白——用户既不知道失败在哪一步，也不知道该点哪里。而原来的「重新读取」只重拉 `state`，不重拉 `bootstrap`，角色表还是上一次那份空的，等于点了也没用。理由：错误信息留在 DOM 里，刷新、切页签都还在，可复制可截图；重跑 `boot()` 才是唯一能重新拿到角色列表的路径。边界：只在拿不到角色列表时出现，正常有实例时这一卡不渲染。
+
+### 测试
+
+- 全量：`python -m unittest discover -s tests -t .` → **RAN 3809 / FAIL 0 / ERR 0 / skipped 1**（114.18 秒）。
+- 新增 `tests/test_panel_419.py` 14 条：方法形态的门面被调用而不是被序列化、响应可 `json.dumps`、属性形态照常、getter 抛错时回落默认、没有门面不抛、角色列表带 `char_name` 与 `live` 标记、`_value_of` 对三种形态的处理、`_value_of` 吞异常、真实 `CoreFacade.api_version/capabilities` 仍是 callable（形态变了先在这里失败）、页面含 `bootError` 与「初始化失败了」卡片、`reload` 分支重跑 `boot()`、bootstrap 路由已注册。
+- 相关面板测试一起跑：`tests.test_panel_api` / `test_panel_settings_schema` / `test_panel_free_api` / `test_panel_relations` / `test_panel_417` / `test_panel_418` / `test_panel_419`。
 ## v4.3.18 — 关系页能一次看全、统计写清分母、记忆能按类型筛（2026-12-09）
 
 - **关系页顶部多一个「显示全部（N）」。** 改动：`relations_payload` 新增 `show_all`，为真时不按 50 条切片、一次返回当前搜索结果的全部行（上限 10000）；页面工具栏加对应按钮，按下后按钮变「只看一页」，翻页按钮同时禁用，提示行改成「全部 N 条都在这页」。原因：上一版只是把几千人的名册切成 50 行一页，用户要在大海捞针时仍然得一页页翻——「能搜能翻页」没有真正解决「想看全」的场合。理由：放宽上限做成显式开关而不是改默认值，默认路径仍然只回 50 条，避免每次打开关系页都无条件拉几千行；分页上限 500 与全量上限 10000 分开，是为了让常规翻页保持克制。边界：全量模式仍然先按搜索词过滤，只回匹配到的行；`offset` 照旧生效；10000 只是兜底上限，超出的部分仍要翻页。
