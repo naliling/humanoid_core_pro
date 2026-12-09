@@ -15,6 +15,15 @@
 >
 > ⚠️ 每次更新都有可能带来默认值变化，更新后请留意一下配置项~
 
+## v4.3.20 — 包里不再有运行时残渣（2026-12-09）
+
+- **面板审计不再写进插件目录，发布包不再夹带它。** 改动：`PanelAudit` 新增 `guard_dir` 参数，目标目录落在插件包目录里（相等或在其下）时只保留内存环形、不建文件；`PanelApi.__init__` 把自身的包目录作为 `guard_dir` 传下去；`misc/_dev/pack_hc.py` 增加 `EXCLUDE_NAME_PREFIX`（`panel_audit.jsonl` 及其轮转份）与 `EXCLUDE_ROOT_DIRS`（仓库根的 `data/`）。原因：测试把仓库根当作 `PanelApi` 的数据目录，审计文件就写在源码树里，打包脚本再照单全收——发布包里连续三个版本带着 `panel_audit.jsonl`，里面还有测试写进去的 `who: tester` 操作记录；仓库根的 `data/` 同样夹带了本地测试输出。理由：审计是运行时产物，它的位置由调用方传入，光靠测试自觉不可靠，所以把「不许落在包目录」做成运行时约束；打包脚本再按名字和目录拦一层，双保险而不是二选一。边界：正常数据目录（AstrBot 的 `plugin_data/...`）行为不变，照旧落盘与轮转；被拦下时只是不写文件，内存环形与诊断页的「审计文件」块仍可用，`files` 为空。
+
+### 测试
+
+- 全量：`python -m unittest discover -s tests -t .` → **RAN 3818 / FAIL 0 / ERR 0 / skipped 1**（144.60 秒）。
+- 新增 `tests/test_pack_hygiene.py` 9 条：仓库根没有 `panel_audit.jsonl*`、没有 `data/` 残渣；审计拒写插件目录与插件子目录、正常目录仍落盘、`PanelApi` 已把 guard 传下去；打包脚本含 `panel_audit.jsonl` 前缀拦截、含仓库根 `data/` 排除、仍排除 `scripts/`。
+- 包内核对：`astrbot_plugin_humanoid_pro-v4.3.20.zip` 逐文件清单里 `panel_audit`、`/data/`、`/scripts/` 条目均为 0。
 ## v4.3.19 — 面板不再一开就白（2026-12-09）
 
 - **面板初始化不再因为读门面属性而 500。** 改动：`h_bootstrap` 里的 `api_version` / `capabilities` 改由新增的 `PanelApi._value_of()` 读取——先 `getattr`，若拿到的是可调用对象就调用一次，异常回落默认值；`capabilities` 结果再 `list()`。原因：`CoreFacade` 的这两个成员是普通方法（`humanoid/api.py` 里没有 `@property`），旧的 `getattr(facade, "capabilities", [])` 拿到的是绑定方法，`list()` 直接抛 `TypeError: 'method' object is not iterable`，bootstrap 返回 500；即使只修这一行，`api_version` 的方法对象也会在 JSON 序列化时再炸一次。页面拿不到 `roles`，十一个页签全空——用户看到的就是「一直初始化失败，要么就啥也没有」。理由：助手对「属性」和「方法」两种形态都接受，将来门面把这两个改成属性也不会退化成同一个故障；同时 `tests/test_panel_419.py` 里加了 `RealFacadeContractTest`，锁住真实门面这两个成员当前是 callable，形态再变时会先在测试里失败，而不是等到真机报 500。边界：只影响 bootstrap 的这两个字段，门面其余调用本来就是方法调用；字段保留未删，便于排查时判断前后端版本是否一致。

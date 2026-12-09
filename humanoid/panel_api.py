@@ -188,6 +188,16 @@ def _safe_float(value: Any, default: float = 0.0) -> float:
     return out
 
 
+def _is_inside(path: Path, root: Path) -> bool:
+    """path 是否落在 root 里（相等也算）。用于挡住「审计写进插件包」这类事故。"""
+    try:
+        inner = Path(path).resolve(strict=False)
+        outer = Path(root).resolve(strict=False)
+    except Exception:
+        return False
+    return inner == outer or outer in inner.parents
+
+
 class PanelAudit:
     """面板写操作审计：内存环形 + 追加 jsonl。
 
@@ -195,8 +205,18 @@ class PanelAudit:
     会被 /拟人 重置状态 一起清掉，也会让状态体积统计失真。
     """
 
-    def __init__(self, data_dir: Optional[Path], logger: Any = None) -> None:
-        self._path = (Path(data_dir) / AUDIT_NAME) if data_dir is not None else None
+    def __init__(
+        self,
+        data_dir: Optional[Path],
+        logger: Any = None,
+        guard_dir: Optional[Path] = None,
+    ) -> None:
+        target = Path(data_dir) if data_dir is not None else None
+        self._path = (target / AUDIT_NAME) if target is not None else None
+        # 审计是运行时产物，绝不能落进插件包目录：测试、误传路径都会把它写进
+        # 源码树，然后被一起打进发布包（已经发生过三次）。宁可只留内存环形。
+        if self._path is not None and guard_dir is not None and _is_inside(target, guard_dir):
+            self._path = None
         self._log = logger
         self._ring: List[Dict[str, Any]] = []
 
@@ -371,8 +391,8 @@ class PanelApi:
         self._plugin = plugin
         self._log = logger
         self._data_dir = Path(data_dir) if data_dir is not None else None
-        self._audit = PanelAudit(data_dir, logger)
         self._plugin_dir = Path(__file__).resolve().parent.parent
+        self._audit = PanelAudit(data_dir, logger, guard_dir=self._plugin_dir)
         self._pages = PanelPages(self, ok, fail)
 
     @property
