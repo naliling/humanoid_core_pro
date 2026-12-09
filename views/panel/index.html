@@ -383,7 +383,18 @@ function renderValue(v, depth) {
 
 async function call(path, body) {
   if (!bridge) throw new Error("没有宿主 bridge：请从 AstrBot 的插件页面打开这个面板。");
-  const res = body === undefined ? await bridge.apiGet("panel/" + path) : await bridge.apiPost("panel/" + path, body);
+  /* 宿主 bridge 只收纯路径：endpoint 里出现 ? # :// \ 会直接抛
+     "Plugin bridge endpoint is invalid."（plugin_page_bridge.js 的 te()）。
+     查询串必须放进 apiGet 的第二个参数，所以在这里把 "?a=b" 拆出来转成对象。 */
+  let endpoint = "panel/" + path;
+  let params;
+  const mark = endpoint.indexOf("?");
+  if (mark >= 0) {
+    params = {};
+    new URLSearchParams(endpoint.slice(mark + 1)).forEach(function (v, k) { params[k] = v; });
+    endpoint = endpoint.slice(0, mark);
+  }
+  const res = body === undefined ? await bridge.apiGet(endpoint, params) : await bridge.apiPost(endpoint, body);
   let data = res;
   if (typeof res === "string") { try { data = JSON.parse(res); } catch (e) { data = res; } }
   if (isObj(data) && data.status === "error") {

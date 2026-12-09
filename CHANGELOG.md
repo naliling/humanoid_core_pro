@@ -15,6 +15,14 @@
 >
 > ⚠️ 每次更新都有可能带来默认值变化，更新后请留意一下配置项~
 
+## v4.3.21 — 面板能真正拉到数据（2026-12-09）
+
+- **所有带参数的页签不再报 `Plugin bridge endpoint is invalid.`。** 改动：页面里的 `call()` 现在会把请求串里的 `?a=b` 拆下来，转成 `apiGet(endpoint, params)` 的第二个参数对象，endpoint 只留纯路径；`bootstrap`、`settings`、`roles` 这类不带参数的调用行为不变。原因：宿主注入的 bridge 对 endpoint 做严格校验（`plugin_page_bridge.js` 的 `te()`：含 `\`、`://`、`?`、`#` 一律抛 `Plugin bridge endpoint is invalid.`），而页面早先把 `panel/state?role_id=…` 整串当路径传进去，于是「此刻」「一天」「自我」「目标」「记忆」「关系」「诊断」这些带 `role_id`/`user_id` 的页签全部失败，只有 bootstrap 与设置页能打开——用户看到的就是「全都是这样」。理由：查询串在 `call()` 一处拆解，九处调用点不用各改一遍，也不会漏；参数对象是宿主 `apiGet` 的既有签名（`L.get(S(e.endpoint), {params: e.params || {}})`），不是新协议。边界：只影响 GET；POST 仍走 body，`?` 出现在路径里会被同样拆开。
+
+### 测试
+
+- 全量：`python -m unittest discover -s tests -t .` → **RAN 3824 / FAIL 0 / ERR 0 / skipped 1**（143.77 秒）。
+- 新增 `tests/test_panel_bridge_call.py` 6 条：把页面里真实的 `call()` 抽出来，在 node 里配一个与宿主同样严格的假 bridge（endpoint 含 `?`/`#`/`://`/`\` 即抛）跑五个真实调用——`state?role_id&user_id` 拆成参数对象、`relations` 的百分号编码与多参数、`memory` 的 `+` 解码、纯路径的 `bootstrap` 不带参数、POST 的 body 原样传递；另两条锁住页面源码不再把查询串拼进 `apiGet`。
 ## v4.3.20 — 包里不再有运行时残渣（2026-12-09）
 
 - **面板审计不再写进插件目录，发布包不再夹带它。** 改动：`PanelAudit` 新增 `guard_dir` 参数，目标目录落在插件包目录里（相等或在其下）时只保留内存环形、不建文件；`PanelApi.__init__` 把自身的包目录作为 `guard_dir` 传下去；`misc/_dev/pack_hc.py` 增加 `EXCLUDE_NAME_PREFIX`（`panel_audit.jsonl` 及其轮转份）与 `EXCLUDE_ROOT_DIRS`（仓库根的 `data/`）。原因：测试把仓库根当作 `PanelApi` 的数据目录，审计文件就写在源码树里，打包脚本再照单全收——发布包里连续三个版本带着 `panel_audit.jsonl`，里面还有测试写进去的 `who: tester` 操作记录；仓库根的 `data/` 同样夹带了本地测试输出。理由：审计是运行时产物，它的位置由调用方传入，光靠测试自觉不可靠，所以把「不许落在包目录」做成运行时约束；打包脚本再按名字和目录拦一层，双保险而不是二选一。边界：正常数据目录（AstrBot 的 `plugin_data/...`）行为不变，照旧落盘与轮转；被拦下时只是不写文件，内存环形与诊断页的「审计文件」块仍可用，`files` 为空。
