@@ -281,6 +281,24 @@ class RoleScope:
     def all_user_ids(self) -> list[str]:
         return list(self._users().keys())
 
+    def peek_user_ids(self) -> list[str]:
+        """**只读**列出用户 id：不建 users、不修坏条目、不 mark_dirty。
+
+        `all_user_ids()` 走 `_users()`，后者在顶层 users 被打坏时会就地重建成
+        空字典并标脏；面板只是列一下名单（一个角色名下可能有几千人），不该因为
+        一次查看改写状态文件。
+        """
+        persona_id = self._active_persona.get()
+        if persona_id:
+            relations = self._state_data.get("persona_relations")
+            bucket = relations.get(persona_id) if isinstance(relations, dict) else None
+            users = bucket.get("users") if isinstance(bucket, dict) else None
+        else:
+            users = self._root.get("users")
+        if not isinstance(users, dict):
+            return []
+        return [str(key) for key in users]
+
     def mark_dirty(self):
         if self._mark_dirty:
             self._mark_dirty()

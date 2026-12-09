@@ -8,3 +8,6 @@ venv/
 # 那几个文件是被 clock.py、config.py、prompt_builder.py 直接 import 的，
 # 一旦用 `git archive` 出包，插件会因为少一个包直接 ImportError。
 /data/
+# 面板写操作审计是运行时产物（测试把仓库根当数据目录时会写出来），不进版本库。
+/panel_audit.jsonl
+/panel_audit.jsonl.*

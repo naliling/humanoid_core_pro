@@ -33,7 +33,8 @@
     "hint": "留空 = 只认「谁发消息就按谁的号建角色」。填了（逗号或换行分隔，如 10001,10002）就给她额外开几份身份档案：这些号没发过消息也会有自己的日程、身体、情绪，可用 /拟人 角色 查看。注意：这只多给一份档案，不能让本插件去驱动另一台机器上的 bot。",
     "type": "string",
     "default": "",
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "admin_qq": {
     "description": "管理员QQ",
@@ -55,7 +56,8 @@
     "condition": {
       "outfit_enabled": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "outfit_scene_variation": {
     "description": "【进阶】穿搭随场景变",
@@ -65,14 +67,16 @@
     "condition": {
       "outfit_enabled": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "show_city_time_in_low_intrusion": {
     "description": "【进阶】提她在哪个城市",
     "hint": "开：上下文里写「她在XX」；关：只剩日期与钟点，不提城市名。",
     "type": "bool",
     "default": true,
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "use_llm_schedule": {
     "description": "大模型排日程",
@@ -211,7 +215,8 @@
       "30min",
       "hourly"
     ],
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "schedule_max_interval_minutes": {
     "description": "日程间隔上限(分)",
@@ -228,7 +233,8 @@
     "condition": {
       "use_llm_schedule": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "schedule_continue_minutes": {
     "description": "【进阶】日程继续延长(分)",
@@ -242,7 +248,8 @@
       "max": 240,
       "step": 5
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "schedule_event_ttl_minutes": {
     "description": "【进阶】事件保鲜期(分)",
@@ -256,7 +263,8 @@
       "max": 360,
       "step": 5
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "schedule_interrupt_ttl_minutes": {
     "description": "【进阶】来访保鲜期(分)",
@@ -273,7 +281,8 @@
     "condition": {
       "use_llm_schedule": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "schedule_pause_ttl_minutes": {
     "description": "【进阶】被打断的事保留(分)",
@@ -287,7 +296,8 @@
       "max": 720,
       "step": 15
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "schedule_interrupt_quiet_minutes": {
     "description": "【进阶】打断安静间隔(分)",
@@ -304,7 +314,8 @@
     "condition": {
       "use_llm_schedule": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "schedule_interrupt_cooldown_minutes": {
     "description": "【进阶】打断冷却(分)",
@@ -321,7 +332,8 @@
     "condition": {
       "use_llm_schedule": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "schedule_interrupt_on_call": {
     "description": "【进阶】叫住她就打断",
@@ -331,7 +343,8 @@
     "condition": {
       "use_llm_schedule": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "schedule_provider_name": {
     "description": "【进阶】日程首选模型",
@@ -342,7 +355,8 @@
     "condition": {
       "use_llm_schedule": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "schedule_fallback_provider_name": {
     "description": "【进阶】日程备用模型",
@@ -353,7 +367,8 @@
     "condition": {
       "use_llm_schedule": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "schedule_allow_global_fallback": {
     "description": "【进阶】允许回退全局模型（日程与情绪分析共用）",
@@ -363,7 +378,8 @@
     "condition": {
       "use_llm_schedule": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "schedule_retry_interval_seconds": {
     "description": "【进阶】同模型重试间隔(秒)",
@@ -380,7 +396,8 @@
     "condition": {
       "use_llm_schedule": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "schedule_llm_timeout_seconds": {
     "description": "【进阶】单次生成超时(秒)",
@@ -397,7 +414,8 @@
     "condition": {
       "use_llm_schedule": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "schedule_generation_max_attempts": {
     "description": "【进阶】每模型试几次",
@@ -414,7 +432,8 @@
     "condition": {
       "use_llm_schedule": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "schedule_provider_cooldown_minutes": {
     "description": "【进阶】日程模型冷却(分)",
@@ -431,7 +450,8 @@
     "condition": {
       "use_llm_schedule": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "schedule_persona_max_chars": {
     "type": "int",
@@ -449,7 +469,8 @@
     "condition": {
       "use_llm_schedule": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "schedule_follow_night_window": {
     "description": "【进阶】作息贴夜间窗口",
@@ -459,7 +480,8 @@
     "condition": {
       "night_mode_enabled": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "night_deep_sleep_ratio": {
     "description": "【进阶】深睡占比",
@@ -476,14 +498,16 @@
     "condition": {
       "night_mode_enabled": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "show_sleep_window": {
     "description": "【进阶】提不提睡眠这件事",
     "hint": "要不要说她什么时候睡。关掉「生物钟夜」时睡眠句本来就不出，这个开关只管「夜开着的时候提不提」",
     "type": "bool",
     "default": true,
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "sleep_need_hours": {
     "description": "【进阶】一晚该睡多久",
@@ -500,7 +524,8 @@
     "condition": {
       "soma_enabled": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "max_sleep_hours": {
     "description": "【进阶】一觉最长睡多久",
@@ -517,14 +542,16 @@
     "condition": {
       "soma_enabled": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "holidays": {
     "description": "【进阶】自定义节日",
     "hint": "她的纪念日等自定义日期。每条填「日期」或「日期 名称」：日期写 MM-DD（如 05-20 生日）每年生效，或 YYYY-MM-DD（如 2026-05-20 体检）只在当年那天。日期与名称之间用空格或冒号隔开。",
     "type": "list",
     "default": [],
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "weather_api_key": {
     "description": "天气API Key",
@@ -534,7 +561,8 @@
     "condition": {
       "weather_enabled": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "weather_location": {
     "description": "天气城市",
@@ -544,7 +572,8 @@
     "condition": {
       "weather_enabled": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "weather_refresh_minutes": {
     "description": "【进阶】天气刷新(分)",
@@ -561,7 +590,8 @@
     "condition": {
       "weather_enabled": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "weather_proxy": {
     "description": "【进阶】天气出网代理",
@@ -571,7 +601,8 @@
     "condition": {
       "weather_enabled": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "llm_idle_silence_minutes": {
     "description": "空闲静默(分)",
@@ -630,7 +661,8 @@
     "hint": "开（默认）：每轮给模型一句短提示（「上一轮你已经道过晚安，别再补同义道别」）。关：只保留静默判定",
     "type": "bool",
     "default": true,
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "closing_guard_window_seconds": {
     "description": "【进阶】收尾窗口（秒）",
@@ -644,7 +676,8 @@
       "max": 7200,
       "step": 60
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "desire_refill_hours": {
     "description": "【进阶】独处多久想说话",
@@ -661,7 +694,8 @@
     "condition": {
       "soma_enabled": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "meal_interval_hours": {
     "description": "【进阶】多久不吃算饿",
@@ -678,7 +712,8 @@
     "condition": {
       "soma_enabled": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "sitting_discomfort_minutes": {
     "description": "【进阶】坐多久开始僵",
@@ -695,7 +730,8 @@
     "condition": {
       "soma_enabled": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "social_energy_consumption_per_msg": {
     "description": "【进阶】每条消息耗能",
@@ -712,7 +748,8 @@
     "condition": {
       "social_energy_enabled": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "social_energy_recovery_per_minute": {
     "description": "【进阶】每分钟回血",
@@ -729,7 +766,8 @@
     "condition": {
       "social_energy_enabled": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "social_energy_reset_hour": {
     "description": "【进阶】每日重置钟点",
@@ -746,7 +784,8 @@
     "condition": {
       "social_energy_enabled": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "social_energy_recovery_interval_seconds": {
     "description": "【进阶】回血检查间隔(秒)",
@@ -763,7 +802,8 @@
     "condition": {
       "social_energy_enabled": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "input_state_enabled": {
     "description": "输入状态（正在输入）",
@@ -818,7 +858,8 @@
     "condition": {
       "input_state_enabled": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "input_state_max_frames": {
     "description": "【进阶】单条回复最多上报多少帧「正在输入」",
@@ -835,7 +876,8 @@
     "condition": {
       "input_state_enabled": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "process_min_duration": {
     "description": "【进阶】一件事最短做多久(分)",
@@ -849,7 +891,8 @@
       "max": 240,
       "step": 5
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "process_max_duration": {
     "description": "【进阶】一件事最长做多久(分)",
@@ -863,7 +906,8 @@
       "max": 1440,
       "step": 20
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "process_history_limit": {
     "description": "【进阶】刚做完的事记几条",
@@ -877,7 +921,8 @@
       "max": 200,
       "step": 2
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "last_interaction_threshold_minutes": {
     "description": "【进阶】隔多久算好久没聊",
@@ -891,7 +936,8 @@
       "max": 1440,
       "step": 1
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "last_interaction_mode": {
     "description": "【进阶】间隔怎么报",
@@ -902,7 +948,8 @@
       "simple",
       "with_last_msg"
     ],
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "inject_activity_context": {
     "description": "上下文给多少事实",
@@ -915,7 +962,6 @@
       "mood_only"
     ]
   },
-
   "psyche_rumination_threshold": {
     "description": "心事浮出阈值",
     "hint": "心事显著性超过这个值才会浮上来影响发言，默认 0.55。调低=她更爱惦记、更容易提起；调高=更安静克制",
@@ -954,7 +1000,8 @@
       "max": 86400.0,
       "step": 60.0
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "psyche_daily_cap": {
     "description": "【进阶】心事每日上限",
@@ -968,7 +1015,8 @@
       "max": 1000,
       "step": 10
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "self_model_enabled": {
     "description": "个人主体层（她自己的底子）",
@@ -1020,7 +1068,8 @@
       "max": 86400.0,
       "step": 60.0
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "self_reflect_daily_cap": {
     "description": "【进阶】自我反思每日上限",
@@ -1034,7 +1083,8 @@
       "max": 100,
       "step": 1
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "self_promote_min_evidence": {
     "description": "【进阶】认知转正要几条证据",
@@ -1048,7 +1098,8 @@
       "max": 10,
       "step": 1
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "self_promote_min_days": {
     "description": "【进阶】认知转正要跨几天",
@@ -1062,7 +1113,8 @@
       "max": 90.0,
       "step": 1.0
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "goals_max_active": {
     "description": "【进阶】同时进行的目标上限",
@@ -1076,7 +1128,8 @@
       "max": 20,
       "step": 1
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "experience_max_lines": {
     "description": "【进阶】经历记录保留条数",
@@ -1090,7 +1143,8 @@
       "max": 200000,
       "step": 100
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "decisions_max_items": {
     "description": "【进阶】决策记录保留条数",
@@ -1104,7 +1158,8 @@
       "max": 500,
       "step": 10
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "inject_token_budget": {
     "description": "【进阶】注入Token预算",
@@ -1118,7 +1173,8 @@
       "max": 20000,
       "step": 200
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "mood_llm_batch_max": {
     "type": "int",
@@ -1137,7 +1193,8 @@
       "mood_enabled": true,
       "mood_use_llm_for_delta": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "mood_llm_message_chars": {
     "type": "int",
@@ -1156,7 +1213,8 @@
       "mood_enabled": true,
       "mood_use_llm_for_delta": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "mood_data_retention_days": {
     "description": "【进阶】情绪数据保留(天)",
@@ -1173,7 +1231,8 @@
     "condition": {
       "mood_enabled": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "stale_user_retention_days": {
     "description": "【进阶】整条用户记录保留(天)",
@@ -1187,7 +1246,8 @@
       "max": 365,
       "step": 5
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "state_flush_interval_seconds": {
     "description": "【进阶】写盘间隔(秒)",
@@ -1201,14 +1261,16 @@
       "max": 60,
       "step": 1
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "contract_enabled": {
     "description": "【进阶】导出跨插件契约（总开关）",
     "hint": "把身体状态写成带版本号的契约快照，供「自主拟人社交」插件读取她想说话的程度。总开关：false 时整份跨插件契约（含 identity/日程/天气/节日等非身体块）都不导出，自主拟人社交会退回旧字段；只关身体请用 soma_enabled",
     "type": "bool",
     "default": true,
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "mood_enabled": {
     "description": "情绪模拟",
@@ -1309,7 +1371,8 @@
     "condition": {
       "mood_enabled": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "mood_initial_aggression": {
     "description": "【进阶】初始攻击性",
@@ -1326,7 +1389,8 @@
     "condition": {
       "mood_enabled": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "mood_affection_delta_cap": {
     "description": "【进阶】单次好感变化上限",
@@ -1343,7 +1407,8 @@
     "condition": {
       "mood_enabled": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "mood_negative_streak_required": {
     "description": "【进阶】连着几句难听话才扣好感",
@@ -1360,7 +1425,8 @@
     "condition": {
       "mood_enabled": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "mood_negative_softening": {
     "description": "【进阶】负向软化",
@@ -1370,7 +1436,8 @@
     "condition": {
       "mood_enabled": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "mood_recovery_bonus": {
     "description": "【进阶】回温加成",
@@ -1380,7 +1447,8 @@
     "condition": {
       "mood_enabled": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "mood_decay_hours": {
     "description": "【进阶】情绪回缓周期",
@@ -1397,7 +1465,8 @@
     "condition": {
       "mood_enabled": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "cooling_affection": {
     "description": "【进阶】冷静期门槛",
@@ -1415,7 +1484,8 @@
       "mood_enabled": true,
       "cooling_enabled": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "cooling_minutes": {
     "description": "【进阶】冷静期语气时长",
@@ -1433,7 +1503,8 @@
       "mood_enabled": true,
       "cooling_enabled": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "cooling_no_proactive_days": {
     "description": "【进阶】冷静期不主动找 TA 的天数",
@@ -1451,7 +1522,8 @@
       "mood_enabled": true,
       "cooling_enabled": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "mood_provider_name": {
     "description": "【进阶】情绪分析模型",
@@ -1463,7 +1535,8 @@
       "mood_enabled": true,
       "mood_use_llm_for_delta": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "mood_provider_cooldown_minutes": {
     "description": "【进阶】情绪模型冷却(分)",
@@ -1481,7 +1554,8 @@
       "mood_enabled": true,
       "mood_use_llm_for_delta": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "mood_llm_interval_messages": {
     "description": "【进阶】多少条消息触发一次模型情绪分析",
@@ -1499,7 +1573,8 @@
       "mood_enabled": true,
       "mood_use_llm_for_delta": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "mood_group_llm_interval_messages": {
     "description": "【进阶】群聊多少条消息触发一次模型情绪分析",
@@ -1517,7 +1592,8 @@
       "mood_enabled": true,
       "mood_use_llm_for_delta": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "mood_update_timeout": {
     "description": "【进阶】情绪请求超时(秒)",
@@ -1535,7 +1611,8 @@
       "mood_enabled": true,
       "mood_use_llm_for_delta": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "mood_tag_enabled": {
     "description": "【进阶】心情标签",
@@ -1545,7 +1622,8 @@
     "condition": {
       "mood_enabled": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "body_tick_seconds": {
     "description": "【进阶】身体推进间隔(秒)",
@@ -1562,14 +1640,16 @@
     "condition": {
       "soma_enabled": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "enable_cycle": {
     "description": "【进阶】生理周期",
     "hint": "开：按周期调制精力恢复与情绪幅度；关：没有周期这回事。",
     "type": "bool",
     "default": true,
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "cycle_length": {
     "description": "【进阶】周期天数",
@@ -1586,7 +1666,8 @@
     "condition": {
       "enable_cycle": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "energy_decay_rate": {
     "description": "【进阶】精力变化倍率",
@@ -1600,7 +1681,8 @@
       "max": 3,
       "step": 0.1
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "cycle_description_style": {
     "description": "【进阶】周期描述风格",
@@ -1614,14 +1696,16 @@
     "condition": {
       "enable_cycle": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "enable_energy_natural_recovery": {
     "description": "【进阶】精力自然恢复",
     "hint": "开：日程处于休息类时段时慢慢回血。",
     "type": "bool",
     "default": true,
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "energy_natural_recovery_per_minute": {
     "description": "【进阶】每分钟恢复量",
@@ -1638,7 +1722,8 @@
     "condition": {
       "enable_energy_natural_recovery": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "energy_natural_recovery_interval_minutes": {
     "description": "【进阶】恢复计费间隔(分)",
@@ -1655,7 +1740,8 @@
     "condition": {
       "enable_energy_natural_recovery": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "energy_consumption_per_msg": {
     "description": "【进阶】聊天耗精力",
@@ -1669,7 +1755,8 @@
       "max": 0.9,
       "step": 0.01
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "energy_recovery_phase_multipliers": {
     "description": "【进阶】周期各段恢复倍率",
@@ -1690,7 +1777,8 @@
     "condition": {
       "enable_cycle": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "weather_affects_body": {
     "description": "【进阶】冷热算进身体",
@@ -1701,7 +1789,8 @@
       "soma_enabled": true,
       "weather_enabled": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "enable_chat_awareness": {
     "description": "【进阶】群聊里提不提「有人看着」",
@@ -1730,7 +1819,8 @@
       "max": 86400,
       "step": 60
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "sibling_max_turns": {
     "description": "【进阶】兄弟 bot 互聊上限(次)",
@@ -1744,7 +1834,8 @@
       "max": 50,
       "step": 1
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "debug_mode": {
     "description": "调试日志",
@@ -1760,7 +1851,8 @@
     "condition": {
       "mood_enabled": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "mood_log_max_entries": {
     "description": "【进阶】日志每人几条",
@@ -1778,7 +1870,8 @@
       "mood_enabled": true,
       "mood_log_enabled": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "mood_log_threshold_affection": {
     "description": "【进阶】好感记录阈值",
@@ -1796,7 +1889,8 @@
       "mood_enabled": true,
       "mood_log_enabled": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "mood_log_threshold_libido": {
     "description": "【进阶】亲近记录阈值",
@@ -1814,7 +1908,8 @@
       "mood_enabled": true,
       "mood_log_enabled": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "mood_log_threshold_aggression": {
     "description": "【进阶】攻击记录阈值",
@@ -1832,7 +1927,8 @@
       "mood_enabled": true,
       "mood_log_enabled": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "ccb": {
     "type": "bool",
@@ -1855,7 +1951,8 @@
     "condition": {
       "ccb": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "ccb_libido_rise": {
     "type": "float",
@@ -1871,7 +1968,8 @@
     "condition": {
       "ccb": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "ccb_affection_min": {
     "type": "float",
@@ -1888,7 +1986,8 @@
     "condition": {
       "ccb": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "ccb_affection_rise": {
     "type": "float",
@@ -1904,7 +2003,8 @@
     "condition": {
       "ccb": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "ccb_affection_deep": {
     "type": "float",
@@ -1920,7 +2020,8 @@
     "condition": {
       "ccb": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "ccb_use_arousal": {
     "type": "bool",
@@ -1930,7 +2031,8 @@
     "condition": {
       "ccb": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "ccb_proactive": {
     "type": "bool",
@@ -1940,7 +2042,8 @@
     "condition": {
       "ccb": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "ccb_body_depth_cap_cm": {
     "type": "float",
@@ -1957,7 +2060,8 @@
     "condition": {
       "ccb": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "ccb_body_sensitivity": {
     "type": "int",
@@ -1974,7 +2078,8 @@
     "condition": {
       "ccb": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "ccb_partner_length_cm": {
     "type": "float",
@@ -1991,7 +2096,8 @@
     "condition": {
       "ccb": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "ccb_scene_detail": {
     "type": "bool",
@@ -2001,7 +2107,8 @@
     "condition": {
       "ccb": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "ccb_presence": {
     "type": "bool",
@@ -2011,7 +2118,8 @@
     "condition": {
       "ccb": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "ccb_lead": {
     "type": "string",
@@ -2026,7 +2134,8 @@
     "condition": {
       "ccb": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "ccb_species": {
     "type": "string",
@@ -2036,7 +2145,8 @@
     "condition": {
       "ccb": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "ccb_body": {
     "type": "string",
@@ -2046,7 +2156,8 @@
     "condition": {
       "ccb": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "ccb_aftercare_minutes": {
     "type": "int",
@@ -2062,7 +2173,8 @@
     "condition": {
       "ccb": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "ccb_scene_log_debug": {
     "type": "bool",
@@ -2072,7 +2184,8 @@
     "condition": {
       "ccb": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "ccb_refractory_libido": {
     "type": "float",
@@ -2089,7 +2202,8 @@
     "condition": {
       "ccb": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "ccb_use_self_model": {
     "description": "亲密准入由她自己那一侧决定",
@@ -2115,7 +2229,8 @@
     "condition": {
       "ccb": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   },
   "ccb_allowed_users": {
     "description": "亲密功能只对这些人开放",
@@ -2125,6 +2240,7 @@
     "condition": {
       "ccb": true
     },
-    "collapsed": true
+    "collapsed": true,
+    "invisible": true
   }
 }

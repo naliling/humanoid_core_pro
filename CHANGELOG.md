@@ -15,6 +15,144 @@
 >
 > ⚠️ 每次更新都有可能带来默认值变化，更新后请留意一下配置项~
 
+## v4.3.18 — 关系页能一次看全、统计写清分母、记忆能按类型筛（2026-12-09）
+
+- **关系页顶部多一个「显示全部（N）」。** 改动：`relations_payload` 新增 `show_all`，为真时不按 50 条切片、一次返回当前搜索结果的全部行（上限 10000）；页面工具栏加对应按钮，按下后按钮变「只看一页」，翻页按钮同时禁用，提示行改成「全部 N 条都在这页」。原因：上一版只是把几千人的名册切成 50 行一页，用户要在大海捞针时仍然得一页页翻——「能搜能翻页」没有真正解决「想看全」的场合。理由：放宽上限做成显式开关而不是改默认值，默认路径仍然只回 50 条，避免每次打开关系页都无条件拉几千行；分页上限 500 与全量上限 10000 分开，是为了让常规翻页保持克制。边界：全量模式仍然先按搜索词过滤，只回匹配到的行；`offset` 照旧生效；10000 只是兜底上限，超出的部分仍要翻页。
+- **统计条把分母写出来。** 改动：`_relation_stats` 增加 `with_value`（有好感数值的人数），关系页把「平均好感」「最高好感」改成「66.3（30 人有数）」这种写法。原因：平均值只对「有数值的人」算，而页面只显示「平均好感 66.3」，很容易被读成名下 2499 人的平均值——分母不同，结论完全相反。理由：把分母作为统计字段一起返回，前端不需要自己数当前页；`count`（名下总数）与 `with_value`（有数值人数）分开保留，两者不混。边界：没有人有好感数值时 `with_value` 为 0、平均与最高返回 `null`，页面显示「—」而不是假造 0。
+- **记忆页能按类型筛。** 改动：`memory_payload` 返回 `kinds`（从扫描到的全部经历里收集的真实类型），记忆页工具栏加类型下拉，选中后带 `kind` 参数重新请求；`kinds` 始终是全量类型列表，不随当前过滤变化。原因：后端早就支持 `kind` 过滤，但前端只有关键词输入框，等于这个能力对用户不存在。理由：类型列表从数据里收而不是写死，换存储或新增类型时下拉自动跟上；过滤后仍返回全量类型，否则切到某一类之后就再也切不回「全部类型」。边界：类型匹配是忽略大小写的精确匹配；关键词与类型可以同时生效。
+- **目标页搜索框支持回车。** 改动：`keydown` 监听补上 `goalQ`，与 `relQ`/`memQ` 一致。原因：三个搜索框里只有目标页必须点按钮，是上一轮漏掉的绑定。边界：只影响回车触发，搜索逻辑不变。
+
+### 测试
+
+- 全量：`python -m unittest discover -s tests -t .` → **RAN 3795 / FAIL 0 / ERR 0 / skipped 1**（111.60 秒）。
+- 新增 `tests/test_panel_418.py` 14 条：`show_all` 返回全部行且 `has_more` 为假、默认路径仍是 50 条一页（锁住参数不被内部变量吃掉）、全量模式下 `offset` 仍然生效、全量模式仍受搜索词过滤、`with_value` 只数有好感数值的人、全员无数值时不假造平均、页面标签含「人有数」、`kinds` 来自数据且过滤后仍是全量列表、记忆页有类型下拉、目标页回车已绑定、全量模式下翻页禁用。
+- 相关面板测试一起跑：`tests.test_panel_api` / `test_panel_settings_schema` / `test_panel_free_api` / `test_panel_relations` / `test_panel_417` / `test_panel_418`。
+## v4.3.17 — 关系页能搜能翻页、设置能退回默认、审计自己轮转（2026-12-09）
+
+- **关系页改成服务端分页 + 搜索 + 排序。** 改动：`relations_payload` 支持 `limit`（默认 50，上限 500）、`offset`、`q`（昵称或用户 ID 子串）、`sort`（好感 / 最近说话 / 相处回合）；返回分成「过滤后的 `count`」与「名下的 `total_all`」两个数，另给 `stats`（有档案 / 没档案 / 钉死 / 平均 / 最高），页面顶部加搜索框、排序下拉与翻页按钮。原因：本机四个角色名下合计 4503 条用户档案（最大一个 2499 条），旧实现一次把全部行拼进 DOM，页面会卡住，想找一个人只能肉眼扫。理由：分页放在服务端切片——前端只画当前 50 条；统计与过滤分开返回，翻页与搜索都不会改变全量统计；读路径走 `peek_user_ids()`，只读列举、不建条目、不标脏。边界：`q` 只匹配昵称与用户 ID，不搜好感数字；上限 500 是为了挡住一次拉全量的请求；关系阶段仍然不给改。
+- **面板写入的审计文件开始轮转。** 改动：`PanelAudit` 每次写入前检查 `panel_audit.jsonl` 大小，超过 2 MB 就滚到 `.1`、`.1`→`.2`、`.2`→`.3`，`.3` 直接删；`who` 字段截到 32 字符；新增 `stats()` 给出各份文件体积与首末时间，诊断页多一块「审计文件」。原因：审计只追加、没有上限，长期使用后文件无限长大，也没有任何地方能看出它多大、最后一次写入是什么时候。理由：轮转放在写入前、失败只记 warning 不阻断这次写入——审计坏了不该让面板写不进去；首末时间用「读首行 / 读末 4KB」取，不整文件扫描。边界：保留三份（约 8 MB 上限）；诊断页列的是文件事实，不解释内容。
+- **设置页可以恢复默认值。** 改动：新增 `settings/reset` 路由，支持 `{key}` 单项与 `{group}` 整组；页面上某项与默认值不一致时行尾才出现「恢复默认」，每个分组底部有「整组恢复默认」，回执给出成功与失败条数与失败键名。原因：163 项里 117 项只在面板出现，改错了没有退路——只能靠人记住出厂值，或者删配置文件重来。理由：默认值只从 `_conf_schema.json` 取，不从运行中的对象猜；写盘仍走 `apply_setting`，与聊天指令、单项编辑同一条通道，同样立即生效、同样记审计（`setting:reset`）。边界：整组恢复只处理 schema 里真有默认值的项，写失败的项列出来而不是静默跳过；schema 里没有的键直接拒绝。
+- **记忆与目标页能过滤了。** 改动：`memory_payload` 支持 `q` 与 `kind`，在服务端过滤经历（扫描上限 2000 条）与决策（最近 200 条）后分页返回，一页 30 条（上限 200）；目标页在前端按标题、缘由、下一步、最后动作、阻碍过滤。原因：经历和决策越攒越多，旧页面一次全渲染，找一条说过的话只能从头翻。理由：过滤放在服务端，前端只拿当前这一页；记忆行读取放宽成「有 `get` 就行」，dict 与记录对象都能读，避免换存储实现时整块变空。边界：这几页仍然只读——经历、决策、目标的内容由模型自己写，面板不代她编造。
+
+### 测试
+
+- 全量：`python -m unittest discover -s tests -t .` → **RAN 3781 / FAIL 0 / ERR 0 / skipped 1**（110.87 秒）。
+- 新增 `tests/test_panel_417.py` 27 条：limit/offset 钳制（9999→500、0→1、非数字回落默认）、搜索只改 `count` 不改 `total_all` 与 `stats`、三种排序、行内临时 `_ts` 不出现在响应里、`_relation_stats` 六个字段、`peek_user_ids` 只读（不建条目、不标脏、坏条目返回默认）、审计轮转与 `stats()` 与 `who` 截断、`settings/reset` 单项 / 未知键 / 整组 / 失败清单、记忆按关键词与 kind 过滤、记忆分页与 `has_more`，以及页面契约（`relations`/`memory`/`settings/reset` 的 `call()` 字面量、`relQ`/`relSort`/`memQ`/`set_reset`/`set_reset_group`/`audit_stats` 都在页面里）。
+- 相关面板测试一起跑：`tests.test_panel_api` / `test_panel_settings_schema` / `test_panel_free_api` / `test_panel_relations` / `test_panel_417` → RAN 67 / FAIL 0 / ERR 0。
+## v4.3.16 — 导出不再误伤数字项，发布包不再带开发脚本（2026-12-09）
+
+- **导出打码只作用于字符串密钥。** 改动：`humanoid/panel_pages.py` 的 `_mask_secrets` 增加类型判断——只有非空字符串、且键名命中 `key`/`token`/`secret`/`password`/`passwd`/`cookie`/`credential` 才替换成 `***（导出时打码）`。原因：外部评审发现 `inject_token_budget`（int，3500）键名里带 `token`，被当成密钥打码，导出文件里这一项从整数变成一句话，配置少了一个能直接用的值。理由：判类型而不是删关键词——`weather_api_key` 是字符串、`inject_token_budget` 是整数，真正的差别在类型上；删掉 `token` 这个关键词会让将来真的 token 漏出去。边界：空串与纯空白串不打码；数字、布尔、列表、字典一律原样保留；`meta.masked_keys` 只列真正被打码的键。
+- **冻结回执指对真正的开关。** 改动：`h_free` 在写入总闸关闭时返回「自由台写入已关闭 —— 到「自由台」页顶部把「写入总闸」拨开即可」。原因：旧文案说去「设置」页重新打开，而设置页里没有这个开关，它在自由台顶部。边界：错误码仍是 `frozen`，前端按码分支的行为不变。
+- **发布包不再带开发期补丁脚本。** 改动：删除 `plugins/repo318_pro/scripts/patch_panel_rel.py`（按字符串锚点改写 `views/panel/index.html` 插关系页的补丁脚本），并让 `misc/_dev/pack_hc.py` 的 `EXCLUDE_DIRS` 排除 `scripts` 目录。原因：4.3.15 的包里带了 `astrbot_plugin_humanoid_pro/scripts/patch_panel_rel.py`，它运行时不引用、也没有幂等保护，误执行会重复插入或 anchor missing 退出。边界：只影响打包内容与仓库文件，插件运行行为不变；其它开发脚本本来就在 workspace 的 `scripts/` 下，不进包。
+- **关系页读取不会再写盘。** 改动：`relations_payload` 从 `scope.user_state(uid)` 换成 `scope.peek_user(uid, "mood", None)`。原因：`user_state` 遇到坏条目（int/str/None）会就地重写成空档案并 `mark_dirty()`，与「面板看一眼不该写盘」的说法矛盾。理由：`peek_user` 只读、不建条目、坏值直接返回默认值，注入层早就在用它。边界：正常数据下两者结果一致；坏条目现在显示成「无档案」而不是被面板静默修好，真正的修复仍由聊天侧第一次写入完成。
+- **文档写清面板入口的版本门槛。** 改动：README 顶部运行要求与「网页面板」小节都明确写「入口需要 AstrBot 4.30+，4.27.5~4.29 上插件照常运行但没有这个页面，那 117 项用 `/拟人 设置 <键名> <值>` 改」。原因：`metadata.yaml` 的最低版本仍是 `>4.27.5`（插件本体确实能在 4.27.5 上跑），但面板依赖 4.30 的 `views` 声明，两件事挤在一句里会让人以为 4.27.5 就有面板。边界：不改版本门槛——降门槛会让 4.27.5 用户装不上，抬门槛会把能用的功能挡掉。
+
+### 测试
+
+- 全量：`python -m unittest discover -s tests -t .` → **RAN 3758 / FAIL 0 / ERR 0 / skipped 1**（118.17 秒）。
+- 新增 `tests/test_panel_review_416.py` 8 条：`inject_token_budget` / `max_tokens` 这类带 token 的整数不被改类型、布尔与纯空白串保留、导出里整数仍是整数且 `masked_keys` 只列真被打码的键；冻结回执同时出现「自由台」与「写入总闸」且不再提「设置 页」；坏条目（`"u1": 42`）经过关系页后原样保留且没有 `mark_dirty`；反证同一份数据走 `user_state` 会被重写并标脏；仓库里没有 `scripts/*.py`；打包脚本的 `EXCLUDE_DIRS` 含 `scripts`。
+- 相关面板测试一起跑：`tests.test_panel_api` / `test_panel_security` / `test_panel_free_api` / `test_panel_settings_schema` / `test_panel_relations` / `test_panel_review_416` → RAN 60 / FAIL 0 / ERR 0。
+- `tests/test_panel_relations.py` 的替身作用域改为「只读」：`user_state` 直接抛异常、`peek_user` 按 entries 返回，锁住读路径不再回到写盘那条路。
+## v4.3.15 — 关系页、一天的时间格子、天气能立刻再取（2026-12-09）
+
+- **多一个「关系」页。** 改动：面板新增第 11 个页签，按好感从高到低列出这个角色名下的每个用户——称呼、好感、欲望、攻击性、相处回合、认识时间与最后说话时间，并能在这一行里改好感、清掉这个人的事件记忆。原因：自由台只能改数字，角色页只能看有哪些号，「谁跟她走到哪一步」散在聊天指令里，面板上没有一处能一眼看完。理由：数据直接读角色状态里**已经存在**的用户条目与情绪记录，不调用 mood.profile()——那条路径会给没档案的用户建一份新记录并标脏，面板看一眼不该写盘；改好感与清事件复用自由台已有的写入通道（好感 0~100 越界整条拒绝、每次写入记审计），没有第二条写盘路径。边界：只列已经在状态里出现过的用户，从没互动过的人不会凭空出现；关系阶段仍不在这里跳。
+- **一天页多了 24 小时格子。** 改动：日程分段按 start/end 画到 0–24 的横轴上，粉色竖线是此刻，空白格表示没排。原因：原来只有一串文字时间线，要看「哪几段挤在一起、夜里空了多久」得在脑子里换算。理由：只画已有分段，不额外计算数据；没有分段时不画格，避免给一个空轴让人以为日程坏了。边界：跨零点的分段按当天 24 小时裁切显示，超出部分不另画。
+- **天气可以立刻重新取一次。** 改动：顶栏新增「☁ 天气」按钮，自由台新增 weather_refresh 动作，强制走一次 refresh_async(force=True)，回执带回取到的天气文本与新鲜度状态。原因：以前天气只在消息路径按需刷新，天气过期又还没人说话时，面板只能看到旧值，没有任何办法催它。理由：调用的是插件的天气服务本体，缓存、退避、失败记账都与正常路径一致；取不到时把原因如实返回，不假装成功。边界：仍然受配置里的城市与 API key 约束，不绕过天气开关。
+- **自由台新增「清事件」动作。** 改动：clear_events 打到 behavior.clear_user_events(user_id)，只清行为服务里按人存的事件记忆。原因：事件记忆会影响注意力与主动性，有时需要把某个人的旧事件清掉重来，而聊天指令里没有对应入口。理由：直接调已有方法，好感、回合数、关系账本都不动，避免「清事件」被误解成清关系。边界：只对指定 user_id 生效，缺 user_id 直接拒绝。
+
+### 测试
+
+- 全量：`python -m unittest discover -s tests -t .` → **RAN 3750 / FAIL 0 / ERR 0 / skipped 1**（97.82 秒）。
+- 新增 `tests/test_panel_relations.py` 12 条：关系行按好感排序且缺档案的人保留为 —（不丢人）、昵称与钉死好感取自既有接口、无实例时不虚表、只读路径不调用 mood.profile；clear_events 真的打到行为服务、缺 user_id 拒绝；weather_refresh 真的 await 异步接口并带回文本、异常转成错误消息；h_free 能 await 协程处理器；页面里关系页签、存好感/清事件按钮、24 小时格子与天气入口都在。
+- 相关既有面板测试一起跑：`tests.test_panel_api` / `test_panel_free_api` / `test_panel_security` / `test_panel_settings_schema` → RAN 40 / FAIL 0 / ERR 0。
+- 面板页面的核对方式：宿主源码里 `_plugin_api_route_pattern` 的展开规则照搬进测试，15 条路由在 `re.fullmatch` 下逐条命中；`metadata.yaml` 的 `views` 条目过 `ViewSpec` 校验；插件与 `humanoid/` 面板模块 import 成功；页面里每个 `call("...")` 字面量都能在注册路由里找到对应项。天气强制刷新按 services/weather.py 的 `refresh_async` 契约测试，未对真实天气 API 发请求。
+## v4.3.14 — 导出不再带出密钥，停用不再留下死路由（2026-12-08）
+
+- **导出会给密钥打码。** 改动：`export_payload` 里配置不再整份照抄，名字命中 `key` / `token` / `secret` / `password` / `passwd` / `cookie` / `credential` 的项，值替换成 `***（导出时打码）`，键名保留，被打码的键名写进 `meta.masked_keys`。原因：外部评审发现导出 JSON 里 `weather_api_key` 是真实值（2b40…），这份文件是给人下载、转发、贴进工单的，key 会跟着走。理由：只打码值不动键名——读的人仍然知道这一项存在、能自己从配置补回来；打码发生在导出这一步，磁盘上的配置与面板里看到的值都不变。边界：只有非空的疑似密钥才打码，空值保持原样；这条规则按键名判断，不按内容猜。
+- **停用插件时注销面板路由。** 改动：新增 `PanelApi.unregister(context)`，`HumanoidCore.terminate()` 里调用后置空 `self._panel_api`。原因：宿主 4.30 的 `registered_web_apis` 不会因为插件停用而清空，只在重载时按 route+methods 原地覆盖——禁用插件之后 14 个 handler 仍留在表里，指向已经 terminate 的实例。理由：只摘绑定在**本实例**（或它的 `PanelPages`）上的条目，按 handler 归属判断；重载时新实例已经注册过同 route，旧实例的 terminate 不会把它删掉。边界：宿主没有 `registered_web_apis` 时静默返回 0，不报错。
+- **聊天指令可以按键名直接改配置。** 改动：`/拟人 设置` 在别名表没命中时，退一步认配置键名本身（`HumanoidCore._resolve_raw_setting_key`：先认已落盘的 raw，再认 `HumanoidConfig` 的字段），例如 `/拟人 设置 weather_enabled 开`。原因：面板把 117 项标成 `invisible` 后，AstrBot 原生配置页只剩 46 项，而面板入口依赖 4.30 的 `views` 声明——装在 4.27.5~4.29 上时，那 117 项既看不到也改不了。理由：写盘仍然走 `apply_setting`，与面板设置页是同一条路径（类型转换、区间钳制、间隔上下限互检、回执报生效值），没有第二条写入面。边界：别名优先于键名；两处都不认识的词仍报错，并提示可以直接写键名。
+- **文档纠正 `panel_free_enabled` 的位置。** 改动：README 从「配置项，默认 true」改为说明它存在角色状态里、由自由台顶部的写入总闸控制。原因：这个开关一直存在 `scope` 的角色状态中，配置 schema 里没有这个键，旧写法让人去配置文件里找一项根本不存在的东西。理由：写清它在哪、怎么关，比只改措辞有用。边界：只改文档，行为没动。
+### 测试
+
+- 全量：`python -m unittest discover -s tests -t .` → **RAN 3738 / FAIL 0 / ERR 0 / skipped 1**（93.91 秒）。
+- 新增 `tests/test_panel_security.py` 8 条：密钥键识别（该命中的命中、不该误伤的 `weather_enabled` / `mood_decay_hours` / `preset_role_ids` 不误伤）；打码保留键名与普通值、空值不打码、原配置对象不被改动；`export_payload` 真的走打码并把键名写进 `meta.masked_keys`；注销只摘本实例路由（重载后新实例的同名路由不能删）；宿主没有注册表时静默返回 0；`_resolve_raw_setting_key` 认已落盘键名、认 `HumanoidConfig` 字段、未知词返回 `None`。
+- 未运行的部分：没有在运行中的真机 AstrBot 里逐页点开面板复核（本机 `C:\Users\36328\.astrbot` 对自动化脚本不可写，装机只能由用户完成）；「停用→再启用」这条路径的宿主行为按 4.30.3 源码核对（`registered_web_apis` 不会因停用清空、重载按 route+methods 覆盖），未在运行中的宿主上实测。
+
+## v4.3.13 — 面板从六个页签扩到十个，能看也能动手（2026-12-08）
+
+- **面板从六页扩到十页。** 改动：`views/panel/index.html` 新增「自我」「目标」「记忆」「角色」四个页签，导航、`TABS`、空态、`refresh()` 与 `setTab()` 同步扩到十页；后端新增 `humanoid/panel_pages.py` 与八条路由（`roles`、`roles/attach`、`self`、`self/act`、`goals`、`memory`、`day`、`export`）。原因：用户反馈「纯看也没用，面板会显得很鸡肋」——原来六页里只有自由台能写，其余都是读数，信息密度也撑不起来。理由：新四页全部接插件已有的真实存储（`SelfStore`、`GoalsStore`、`ExperienceStore`、`DecisionStore`、`RoleManager`），每一格都能追到一个方法，没有一格是给页面编的展示层。边界：路由数从 6 条增到 14 条，路由必须自带插件名前缀这条约定不变。
+- **自我页：稳定认知、候选、争议、私生活、授权五块，带六个写操作。** 改动：`self/act` 支持 `promote`、`retire`、`correct`、`disputed`、`orientation`、`grant`、`revoke`，分别落到 `SelfModel.promote/retire/correct/mark_disputed` 与 `PrivateLife.set_orientation/set_grant/revoke_grant`。原因：自我模型里的条目过去只能在对话里被模型自己改，用户看到一条明显不对的认知也无从修正。理由：私生活倾向与亲密授权走 `PrivateLife` 自己的入口（授权带依据、可撤回），不做「直接改字段」——那样会绕开它记录的时间戳与依据。边界：面板点「确认」调 `promote(..., force=True)`，是人工确认，会跳过「3 条证据 + 跨 3 天」的自动门槛；自动门槛仍管模型自己提的候选。
+- **目标、经历、决策三页只读。** 改动：三页只渲染 `GoalsStore`、`ExperienceStore`、`DecisionStore` 的现有内容与决策日志（含未结算与已结算），不提供新增或改写入口。原因：用户明确裁定「我可能不同意保持角色自身才好……模型生成就行了」——这三块是角色自己的东西，人工新增等于替她编生活。理由：只读仍然有用：能看到她在推进什么、卡在哪、最近判断过什么，出问题时能对上「她为什么这么说」。边界：目标页的进度条、卡点、依据都是存储里的原值，不做推算。
+- **角色页能当场接入一个号，预置但没说过话的角色也在列表里。** 改动：页面列出已接入、预置号、人设路由、旧数据桶（待迁移）、加载失败五类；「当场接入」走 `role_manager.get_or_create`，与聊天里第一条消息建实例是同一条路；`PanelApi._role_ids()` 把预置号与扫描到的号补在实例后面。原因：真机上第一次打开面板时一个实例都还没有，整页是空的，而用户明明在配置里填了 `preset_role_ids`。理由：直接用 `get_or_create` 而不是另写一段建实例逻辑，避免面板和聊天造出两套不一样的角色。边界：「设为当前」只切换面板正在看哪个角色，不改插件运行时的角色分配。
+- **自由台补四块：社交回满、穿搭、批量好感、导出。** 改动：新增 `social`（走 `SocialService.reset`）、`outfit`（走 `set_outfit_override`，留空即清覆盖）、`affection_batch`（逐条 `set_affection`，一条不合格整批拒绝）、`export`（前端下载全量 JSON）。原因：社交电量与穿搭是她的日常状态，用户想调却只能改配置重启；好感度一个一个改太慢。理由：每块都落到服务已有方法，不新造写入面；批量写入沿用单条的区间校验，回执里列出不合格的那几条。边界：穿搭覆盖只管当前这一轮，不写进人设。
+- **导出是全量 JSON，不是页面上的文字。** 改动：`export` 返回 `meta`（插件版本、角色、导出时间）、`snapshot`（`core.snapshot` 原样）、`self`、`goals`、`memory`、`day`、`settings`（配置原始字典）。原因：用户要求「数据 json data 也得保证全都能用」。理由：每块各自 try 兜底，某一块坏了只在那一块写 `_error`，不影响整份导出；导出的是存储层真值，导出后可以直接还原或另存分析。边界：不含聊天记录与 LLM 原始提示词，那两样不在本插件的数据目录里。
+- **设置页可以搜、可以只看改过的。** 改动：设置顶栏加搜索框（键名、标题、说明一起匹配，输入防抖 180ms 且保留焦点与光标）与「只看已改」筛选（`value` 与 `default` 逐项比对，数组按 JSON 比、布尔按真假比）。原因：163 项配置按组折叠也要翻很久，改完一项想回头核对只能重翻。理由：筛选在已拉到的数据上本地做，不重新请求后端，输入过程中不闪。边界：`default` 取 schema 默认值，用户把值改回默认后该项就会从「已改」里消失。
+- **诊断页补过程流水、注意力与导出，共九块。** 改动：在原有六块后新增「过程流水」（`process_recent`，最近几次 LLM 之前的准备过程）、「注意力」（`attention` 的数值与依据）、「导出」。原因：出问题时只能看注入结果，看不到她这一轮之前经历了什么准备。理由：两块都是从 `state` 接口现读，读不到就写读不到。边界：过程流水要她至少说过一轮话才有记录。
+- **一天页读真实日程，并能重排、打断、继续。** 改动：`renderDay` 改为异步拉 `panel/day`（`schedule.status`、`display_segments`、`current_activity`、`suspended_info`、`source_text`），并新增三个按钮走 `request_refresh(force=True)`、`interrupt_now()`、`continue_now()`。原因：原来这一页只吃 `brief` 快照，后端 `day` 路由做出来了却没人调，日程操作也只能去自由台。理由：重排与打断都是日程服务已有的公开入口，面板只负责触发并回报结果。边界：重排会真的再问一次 LLM，有额度成本。
+- **自我操作不再回假回执。** 改动：`self_act` 在 `promote/retire/correct/disputed` 返回 `False` 时改为 `ok=false` 并给出原因，之前不管模型做没做成都回「已保存」。原因：写测试时发现对一个不存在的条目点确认，界面会提示成功。理由：回执必须等于实际结果，否则用户会以为动作生效了。边界：`orientation`、`grant`、`revoke` 仍然按调用是否抛异常判定。
+
+### 测试
+
+- 新增 `tests/test_panel_pages.py` 17 条：自我页六个写操作分别验证真的改了 `SelfModel` / `PrivateLife`（确认后条目进 `stable`、退役后状态变 `retired`、改写后 `statement` 变新值、授权后 `grants` 有等级且撤回置 `revoked`）；证据不足时人工确认仍然生效；未知条目与未知动作返回 `ok=false`；角色页把预置号与实例合成一张表、旧桶与人设路由与加载失败都有输出；`get_or_create` 找不到时报告失败；存储没启动时目标页与记忆页退化返回 `available=false` 而不是抛异常；导出缺块时只在该块写 `_error`。
+- `tests/test_panel_api.py` 的路由数断言改成跟着 `routes()` 走（并要求至少 14 条），`tests/test_panel_free_api.py` 的动作白名单排除走 `handleNewAct` 分支的 `data-act`。
+- `tests/test_panel_settings_schema.py` 11 条与 `tests/test_panel_api.py` 5 条随路由数与页面结构同步调整后仍全绿。
+- 全量 `python -m unittest discover -s tests -t .` → RAN 3730 / FAIL 0 / ERR 0 / skipped 1（102.72 秒）。
+- 未跑：真机 AstrBot 里逐页点开面板复核（装机要写 `C:\Users\36328\.astrbot`，本会话对该路径没有写权限，装机与重启由用户完成）；没有为十页重新生成整页截图，视觉复核以本地预览与已交付的 `media/v5_*.png` 为准。
+
+## v4.3.12 — 设置页不再空着，面板不再吃 GPU（2026-12-08）
+
+- **设置页从「共 0 项配置」恢复成 163 项。** 改动：`humanoid/panel_api.py:233 load_schema()` 改为按优先级认三种落盘形态——`{"plugin_config_schema": {"items": {...}}}` 包装、`{"items": {...}}` 包装，以及本插件实际使用的「顶层直接是键名」扁平结构，最后一种直接原样返回。原因：旧实现只认前两种包装，而 `_conf_schema.json` 顶层就是 `key -> {type, default, description}`，于是每次解析都拿到空字典，`h_settings` 返回零个分组，真机表现是设置页只剩一行「共 0 项配置」。理由：AstrBot 两种写法都见过，认不出形态时回退成「整个文件就是 schema」比按特征猜键名更安全；回退只在既没有 `plugin_config_schema`、`items` 也不是「值全是 dict」的包装时才发生，不会把包装结构误当扁平结构。边界：只改读取路径，schema 文件本身、键名、默认值与面板写入逻辑一律未动。
+- **配置分组补上「穿搭」，不再有掉进 other 的项。** 改动：`SETTING_GROUPS` 新增 `outfit` 组（开关、手写预设、随场景变化），`role` 组补 `holiday`，`night` 组补 `max_sleep`，`energy` 组补 `enable_energy` 与 `enable_cycle`，`social` 组补 `llm_`。原因：这九项没匹配上任何前缀，全部落到没有说明的 `other` 组，用户要在无标题项里翻穿搭开关。理由：分组只描述「怎么归类」，不复制默认值与范围——那些仍从 `_conf_schema.json` 现读，避免面板与宿主配置页各说一套。边界：改的是展示归类，配置文件里的键名与顺序未变。
+- **面板不再持续占用 GPU。** 改动：`views/panel/index.html` 去掉全部四处 `backdrop-filter`（主卡 22px、卡片 16px、保存条 16px、提示条 18px）；三团背景光斑删掉 `will-change` 与 `drift1/2/3` 无限动画，只留静态径向渐变；`.skel` 骨架条从无限循环改成播两遍；噪点层去掉 `mix-blend-mode:overlay` 改用 `contain:paint`；开场遮罩在 3 秒动画结束（4.2 秒兜底）后由 JS 从 DOM 移除；新增 `visibilitychange` 监听，面板切到后台时给 `body` 加 `hc-hidden` 暂停一切动画与过渡。原因：用户反馈「面板对设备 gpu 消耗太高」——22px 实时模糊会在每次滚动、每次重绘时让合成器重新采样整层背景，叠加三个 66vmax 的全屏无限动画，等于面板一打开就让显卡常驻工作。理由：毛玻璃观感来自半透明底 + 1px 描边 + 内高光 + 外阴影，这四样都是静态像素，不需要实时采样背景；光斑留在原地当静态底图，视觉几乎无差别，但合成器从此不再重绘。边界：开场 3 秒渐变、深浅两套主题、滚动与折叠交互全部保留；`prefers-reduced-motion` 下动画本来就不跑。
+
+### 测试
+
+- 新增 `tests/test_panel_settings_schema.py` 11 条：扁平 schema 读满 163 项且逐键对齐 `_conf_schema.json`；两种包装结构（`plugin_config_schema.items` 与 `items`）各自能读；目录不存在返回空字典；任何键都不许落进 `other`；分组 id 与标题不重复；页面里不出现 `backdrop-filter` 与 `infinite`；三团光斑逐行不含 `animation`；开场遮罩有移除逻辑且有 `visibilitychange` / `hc-hidden`。
+- 全量 `python -m unittest discover -s tests -t .` → RAN 3713 / FAIL 0 / ERR 0 / skipped 1（114.73 秒）。
+- 未跑：真机 AstrBot 里逐页点开面板复核（装机需要写 `C:\Users\36328\.astrbot`，本次会话对该路径没有写权限，装机与重启由用户完成）。
+
+## v4.3.11 — 自由台与诊断按插件真实能力重做（2026-12-08）
+
+- **自由台从四个输入框变成八块。** 改动：自由台重做为「写入总闸 / 身体七轴 / 精力 / 情绪三轴 / 心事 / 日程 / 记事 / 关系（只读）」八张卡。身体七轴（困意、睡眠债、饥饿、不适、发冷、亢奋、想说话）与心事四项（满足一个需求、让她惦记一件事、清空惦记、清掉误读）是本版新增的写入口；日程多了「接着做」（`continue_now`）与「补第一段」（`seed_first_segment`）。原因：旧自由台只有好感、精力、情绪三条轴和一句话，够不到「她为什么这样」——真正驱动她主动性的是身体七轴与心事，而不是三个数字。理由：新入口全部落到服务已有的合法方法上，`SomaService.set_values` 是本版为此新增的唯一新方法，只遍历 `SOMA_WRITABLE`；心事走 `PsycheState.satisfy_need / add_concern / resolve_concern`，**没有**「直接设压力」的入口，因为压力是按需求欠缺、反刍与误判现算出来的，给个设不动的滑杆就是骗人。边界：睡眠（`asleep_since`、`wake_at`、醒后惯性）不给写——它会和日程打架；关系阶段不给写——跳阶段等于改写关系史；面板只改输入，不替业务下结论。
+- **写入越界一律拒绝，不做部分写入。** 改动：身体任一项不在 0~100、情绪轴不在各自区间（好感 0~100 / 欲望 0~50 / 攻击性 0~100）时，整批拒绝并在回执里列出**全部**不合格项；`_free_mood` 同时改现值与基线（只改现值会被下一次 decay 拉回基线）。原因：面板写的数必须就是存进去的数，静默钳制后页面还显示旧值，用户会以为写成功了。理由：拒绝整批而不是逐项跳过，是为了避免「三项写进去两项」这种只能靠翻审计才能发现的半截状态。边界：区间是写死的常量（`BODY_RANGE`、`MOOD_RANGES`），不读配置，避免配置被改后区间含义漂移。
+- **诊断从两块列表变成六块，每块当场真读。** 改动：`panel/diagnostics` 返回 `overview`（版本、宿主版本、数据目录、状态体积、落盘失败次数与最后一次错误、七个服务是否在跑、时钟）、`health`（每个角色一行：精力、困意、睡眠债、饥饿、不适、日程段数，带红黄绿与一句原因）、`inject`（门面 `brief()` 的真实返回按十四块摊开）、`flow`（LLM 用量、日程来源与生成中、被打断的快照、最近事件、面板写操作审计）、`config_check`（schema 与代码字段的差集、配置里的未知键）、`link`（与「自主拟人社交」的对接现状）。原因：以前出问题只能翻日志，注入出去的是什么、为什么重排日程，界面上一个字都看不到。理由：六块里没有一块是写给页面看的常量——读不到就返回读不到，不填占位数字；每块用 `_safe_block` 单独兜底，某一块坏掉只让那一块报错，整页不塌。边界：注入预览取的是 `task=status` 的真实返回，不等于最终提示词成品（成品还要过提示词构建与各钩子），页面上写明这一点。
+- **联动插件对接这一块是真检查，不是说明文字。** 改动：`link` 现读对方插件的 `metadata.yaml` 与 `social/__init__.py` 拿名字和版本、现读信号文件拿到六种状态之一（`fresh` / `stale` / `never_written` / `not_installed` / `unreadable` / `no_data_root`）与文件年龄、现算一次握手契约看能否生成并计时、给出最近主动文案、被忽略次数与未结事项。原因：两版插件通过信号文件与契约对接，装错版本或对方没写过信号时，表现只是「她似乎不主动」，看不出根因。理由：直接调对方既有的 `SocialSignals.status()` 与 `link.build_contract()`，把状态原样透出（包括路径与年龄），比在面板里写一句「已连接」有用得多。边界：只读对方文件、不改对方状态；对方没装时这块显示「没装」而不是报错。
+- **面板塞的那句话，现在真的会进提示词。** 改动：`HumanoidCore._panel_note_block` 在 `on_llm_request` 的注入块里新增一段，读角色作用域里的 `panel_notes`，最多取 3 条拼成一段，30 分钟后自动失效；过期项在下一次面板写入时清掉。原因：4.3.9 的自由台「塞一句话」只把内容写进 `panel_notes`，而注入链路从来没读过这个键——写了等于没写，这是上一个版本的实质缺陷。理由：注入侧只读不写盘（每轮 LLM 请求都改状态会让 flush 白跑），失效靠时间而不是靠计数，避免为了记账而写盘。边界：30 分钟或被她自己说出口之后自然消失；面板一次最多排 20 条。
+- **每个页面在没有数据时也有模块。** 改动：`views/panel/index.html` 增加 `renderEmptyState()`，此刻、一天、心事、自由台在拿不到角色或状态时渲染一组说明卡（这一页会显示什么、数据从哪来、现在为什么是空的）并给「去设置 / 去诊断 / 重新拉取」三个按钮，不再只显示一个空 div。原因：真机上没数据时整页空白，看不出是插件坏了还是本来没数据。边界：空态不伪造数字，只说明去哪看。
+
+### 测试
+
+- 新增 `tests/test_panel_free_api.py` 16 条：九个写入动作都能在 `PanelApi` 上找到处理函数；页面里每个 `freeWrite(...)` 与 `data-act` 都在 `FREE_ACTIONS` 白名单内；身体越界整批拒绝（越界、未知字段、空字典、合法四组）；面板记事带时间戳入队、空文本拒绝、过期项在写入时清掉；`_panel_note_block` 能把记事拼进提示词、过期不注入、没有作用域不抛；`_safe_block` 把异常收进 `_error` 而不外抛；角色健康矩阵给出的每个 flag 都带 level 与原因。
+- 全量 `python -m unittest discover -s tests -t .` → RAN 3702 / FAIL 0 / ERR 0 / skipped 1（125.89 秒）。
+- 未跑：真机 AstrBot 里点开面板逐页取数并实际改一次身体与好感度（装机需要写 `C:\Users\36328\.astrbot`，本次会话对该路径没有写权限，装机与重启由用户完成）。
+## v4.3.10 — 修好面板六个接口的 404（2026-12-08）
+
+- **面板不再是「打开就报未找到该路由」。** 改动：`humanoid/panel_api.py` 的 `register()` 注册路由由 `f"{plugin_name}/{sub}"` 改为 `f"{plugin_name}/panel/{sub}"`，与页面实际请求的子路径对齐。原因：页面调 `bridge.apiGet("panel/bootstrap")`，宿主把它拼成 `<插件名>/panel/bootstrap` 再交给 `dashboard/api/plugins.py:204 _match_registered_web_api` 做 `re.fullmatch`；而注册侧只写了 `<插件名>/bootstrap`，少一段 `panel`，六个接口（bootstrap / state / settings / settings/set / free / diagnostics）全部匹配失败，宿主统一回「未找到该路由」，真机表现是面板框架能渲染、正文全是「拉取失败」、底部版本与角色都是「—」。理由：要对齐的是页面与后端共用的那一段路径，而不是给宿主加特例——宿主只做字符串模板匹配，谁少写谁 404，把前缀补齐是最小且唯一的修法。边界：路由名（bootstrap 等）、处理方法、请求体与返回值一律未改；老宿主（没有 `register_web_api`）仍走「不注册、返回空」，行为不变。
+- **页面把 404 翻译成人话。** 改动：`views/panel/index.html` 的 `call()` 收到宿主 `status=error` 且消息含「未找到该路由」时，改写为「后端没注册这个接口（<路径>）：插件版本和页面不一致，或者装好之后没有重启 AstrBot。」原因：原样透出宿主内部措辞，用户无法判断是自己装错版本、没重启，还是插件坏了。理由：这条错误只有一种成因，直接说结论比留一句内部报错有用。边界：其它错误消息原样透出，不吞不改；改写只发生在展示层，不伪造成功。
+- **为什么 4.3.9 发布前没发现。** 改动：新增测试用宿主源码里的 `_plugin_api_route_pattern` 展开规则复刻匹配，并把页面里的 `call("...")` 字面量与后端 `routes()` 做集合比对。原因：4.3.9 的验证只有 Edge 离屏截图加自建 mock bridge，mock 的 `apiGet` 直接返回预置 JSON，**根本不经过宿主的路由匹配**，所以「注册路径少一段」这类错误在离线预览里完全看不出来。理由：把宿主那十几行匹配逻辑搬进测试，比在真机上撞一次 404 再回头查便宜得多；页面与后端路径集合比对能挡住以后任何单边改名。边界：只覆盖路由字符串契约，不覆盖宿主鉴权、静态资源 token 与 iframe 通信。
+
+### 测试
+
+- 新增 `tests/test_panel_api.py` 5 条：注册路由必须带 `panel/` 段；每条路由按宿主展开规则对 `<插件名>/panel/<子路径>` 做 `fullmatch` 必须命中；页面里每个 `call("...")` 都能在后端 `routes()` 找到对应项，且页面不出现 `call("panel/`；无 `register_web_api` 的老宿主返回空列表且不抛异常；`metadata.yaml` 的 `views:` / `name: panel` / `target: plugin_page` 三项齐全。
+- 真机核对：在本机 AstrBot 4.30.3 的 Python 3.12.12 环境里 import 本包，再调宿主真实的 `_match_registered_web_api` 跑 6 条路由，全部 MATCH；同一条在 4.3.9 上是 6 条全 MISS——这就是真机 404 的复现。
+- 全量 `python -m unittest discover -s tests -t .` → RAN 3686 / FAIL 0 / ERR 0 / skipped 1（117.06 秒）。
+- 未跑：真机 AstrBot 里点开面板逐页取数（装机需要写 `C:\Users\36328\.astrbot`，本次会话对该路径没有写权限，装机与重启由用户完成）。
+## v4.3.9 — 给 Pro 加了一块网页面板（2026-12-08）
+
+- **AstrBot 侧边栏里多了一个「拟人核心 Pro 面板」页面。** 改动：`metadata.yaml` 新增 `views`（`name: panel`、`target: plugin_page`），页面在 `views/panel/index.html`，后端在 `humanoid/panel_api.py`，插件加载时用 `context.register_web_api` 注册 `astrbot_plugin_humanoid_pro/panel/*` 下的 6 条路由（`bootstrap`、`state`、`settings`、`settings/set`、`free`、`diagnostics`）。原因：此前所有状态只能靠聊天指令问，看一次身体或日程要发一条消息，改一项配置要翻 JSON 或背指令；AstrBot 4.30 起插件可以声明独立页面，正好把「看」和「改」搬到界面上。理由：页面直接复用现有只读门面 `api.get_core_facade()`（`brief`、`psyche`、`events`、`intimacy`）与 `apply_setting`，不另造一套状态读法，面板只是另一个前端。边界：只声明页面，不占用聊天视图动作（`plugin_page` 禁止非空 `actions`）；路由注册整体包在 try/except 里，失败只 warning，不影响插件加载与聊天；取不到角色或状态时页面给空态，不让插件崩。本版按 AstrBot 4.30.3 的 `views` 声明与 `views/<name>/index.html` 目录实现，没有提高 `astrbot_version` 门槛（仍是 `>4.27.5`）：宿主版本更老、不认识这条声明时页面入口不出现，插件其余功能不受影响。
+- **面板分六页：此刻、一天、心事、自由台、设置、诊断。** 改动：此刻页给身体读数、今天的日程、心事、关系与正在发生；一天页给时间线与睡眠；心事页给心理账与需求缺口；自由台是写入口；设置页按分组折叠列出全部配置项并可直接改；诊断页给 `/拟人 诊断` 同一份正文、状态体积与面板操作审计。原因：指令能看到的信息是碎片，面板要一屏说清「她现在怎么样」。理由：数据全部来自既有门面与 `state_snapshot`，页面上不重算业务规则。边界：面板不改任何状态机判定，写操作只走自由台与设置两条通道。
+- **自由台可以直接改状态，默认开启，每次写入留审计。** 改动：自由台支持改好感度（0~100，只挪账本基线 `base_affection`，越界才清账本）、精力（留空表示回上限）、情绪三条轴（`affection`、`libido`、`aggression`）、给下一轮塞一句话、重排或打断今天的日程；总闸 `panel_free_enabled` 默认 `true`，关掉后所有写入被拒；每次写入追加到数据目录的 `panel_audit.jsonl`（时间、动作、操作者、参数）。原因：调试和救场需要直接改数字，但改完必须能追溯是谁在什么时候改的。理由：写入全部落到既有服务方法（`MoodService.set_affection`、`EnergyService.reset`、`schedule.request_refresh`、`interrupt_now`），不新增旁路状态。边界：只允许白名单动作；好感度与情绪按用户 ID 记账，没填用户 ID 时只能改精力、记事与日程；审计只追加，不自动清理。
+- **配置页从 163 项收到 46 项，剩下的进面板。** 改动：`_conf_schema.json` 里原本标了 `collapsed` 的 117 项补上 `invisible: true`，AstrBot 原生配置页不再渲染它们；键名与默认值一个没删，旧配置值照旧读取。面板设置页按 12 个分组列出全部 163 项（含被隐藏的），默认全显示，右上角「只看常用项」可切回 46 项。原因：配置 JSON 太长，原生页面要滚很久才找得到要改的一项。理由：AstrBot 的配置完整性检查会把「schema 里没有的键」在下次保存时丢掉（`astrbot_config.py` 的 `check_config_integrity` 之后 `conf.clear(); conf.update(new_conf)`），所以不能靠删键瘦身；`invisible` 只是渲染层隐藏，键仍在 schema 里，已填的值不会被清。边界：隐藏项只能在面板里改（原生页看不到）；面板写入走 `apply_setting`，与 `/拟人 设置` 同一条通道，含类型钳制和「间隔下限 ≤ 间隔上限」校验。
+- **面板打开时有一段 3 秒开场，深浅两套主题都成立。** 改动：页面首次加载叠一层全屏渐变遮罩，中央是转三圈的圆环与标题，约 1.86 秒后开始淡出、3 秒结束并 `visibility: hidden`；背景与文字全部走主题变量，浅色主题是浅底深字，不会出现黑幕。原因：面板是整页加载，直接闪出内容显得生硬。理由：动画只动 `opacity` 和 `transform`，背景是三个预模糊的径向渐变，不在动画里跑 `filter` 或 `blur`，避免掉帧；`prefers-reduced-motion` 下时长缩到 0.5 秒。边界：只在页面加载时播一次，切页签不重播。
+- **配置写盘收成一条通道，指令与面板不再各写一套。** 改动：`main.py` 新增 `HumanoidCore.apply_setting(key, value, label)`，把「类型钳制 → 间隔校验 → 写 `raw_config` → `save_config()` → 重载 `ConfigBox` → 回执生效值」收在一处；`/拟人 设置` 改为调用它，面板的 `panel/settings/set` 也调它。原因：面板要能改配置，如果复制一份写盘逻辑，两处校验迟早不一致。理由：写盘后必须 `_config_box.reload()` 才能让所有服务拿到新值，这条顺序只该存在一处。边界：城市与穿搭仍按 bot 分开覆盖（走 `set_city_override`、`set_outfit_override`），不进这条通道。
+- **面板诊断页复用插件自己的诊断实现。** 改动：`HumanoidCore.diagnostics_bundle(role_id)` 组装 `/拟人 诊断` 的正文、状态体积行与配置错误横幅，面板只负责渲染。原因：诊断文本的逻辑（`note_reason`、证据行、体积统计）已经在 `humanoid/diagnostics.py`，面板重写一遍必然漂移。边界：没有可用角色时返回空正文而不是抛错。
+
+### 测试
+
+- 全量 `python -m unittest discover -s tests -t .` → RAN 3681 / FAIL 0 / ERR 0 / skipped 1（101.59 秒）。
+- 面板渲染：Edge 离屏截图覆盖六个页签、深浅两套主题（1600x1180），并截了开场动画 300 / 1200 / 1400 / 2600 毫秒四帧确认遮罩、圆环与标题在两种主题下都正常。
+- 未跑：真机 AstrBot 里加载 4.3.9 包并点开面板（面板页面依赖宿主注入的 bridge 与带 token 的静态路径，本机 AstrBot 4.30.3 未安装本包，离线预览用自建 mock bridge 替代）。
+
 ## v4.3.8 — 仓库页不再展示授权标识（2026-12-08）
 
 - **README 里的授权标识全部移除。** 改动：`README.md` 顶部的 license 徽章图片行与文末「## License」整节（含其前后的分隔线）一并删除，全文不再出现任何授权字样；版本徽章同步刷新到本版。原因：仓库页需要只讲功能，不展示授权说明。理由：展示与授权本身是两件事——仓库根的 `LICENSE` 文件保留完整的 MIT 条款，删掉的只是 README 上那行徽章和那段说明文字，授权范围与再分发条件一字未变。边界：`LICENSE` 文件本身保留；`CHANGELOG` 历史条目里关于授权变更的记载按历史保留、不追改；发布包里本来就不含 `README.md` 与 `LICENSE`，所以装到 AstrBot 里的文件与行为完全不变。

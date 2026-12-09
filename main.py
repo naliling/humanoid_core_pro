@@ -48,7 +48,7 @@ from .humanoid.config import (
     HumanoidConfig,
     plan_default_migrations,
 )
-from .humanoid.diagnostics import config_error_banner, note_reason
+from .humanoid.diagnostics import config_error_banner, note_reason, state_size_lines
 from .humanoid import closing as _closing
 from .humanoid.engine import HumanoidEngine
 from .humanoid.llm import CallGate, LLMGateway, ProviderResolver
@@ -61,6 +61,7 @@ from .humanoid.input_state import InputStateNotifier
 from .humanoid.sibling_chat import SiblingChatGuard
 from .humanoid import memory_link
 from .humanoid.datadir import adopt_legacy_data
+from .humanoid.panel_api import PanelApi
 from .humanoid.text_utils import is_placeholder
 
 DATA_SUBDIR = ("plugin_data", "humanoid_core")
@@ -1580,6 +1581,70 @@ def _coerce_setting(key: str, value: str, current: Any) -> Any:
     return text
 
 
+def _field_type_name(key: str) -> str:
+    """配置项的声明类型名（bool / int / float / str / tuple / list / dict）。
+
+    from __future__ 让注解在运行时是字符串，这里只做子串判定：命中顺序必须是
+    bool -> int -> float -> tuple/list/dict -> str，否则 "tuple[str, ...]" 会被
+    当成 str。set 归一成 list：JSON 里没有 set，面板只该看到数组。
+    """
+    field = HumanoidConfig.__dataclass_fields__.get(key)
+    low = str(getattr(field, "type", "") or "").lower()
+    for name in ("bool", "int", "float", "tuple", "list", "dict", "set"):
+        if name in low:
+            return "list" if name == "set" else name
+    return "str"
+
+
+def _typed_setting_value(key: str, value: Any) -> tuple[bool, Any]:
+    """把面板/指令给的值转成配置项声明的类型。返回 (ok, value)。
+
+    面板走 JSON，值已经是 bool/number/list；指令走字符串，要先解析。两条路都得过
+    这一道闸：以前只有指令那条路有 _coerce_setting，面板若直接把 "80" 写进 int 项，
+    解析层会静默退回默认值，用户看到的是「设了没反应」。
+    """
+    kind = _field_type_name(key)
+    if kind == "bool":
+        if isinstance(value, bool):
+            return True, value
+        text = str(value).strip().lower()
+        if text in ("1", "true", "on", "yes", "开", "是"):
+            return True, True
+        if text in ("0", "false", "off", "no", "关", "否"):
+            return True, False
+        return False, value
+    if kind == "int":
+        try:
+            out = int(value) if isinstance(value, int) and not isinstance(value, bool) else int(float(str(value).strip()))
+        except (TypeError, ValueError):
+            return False, value
+        limits = INT_SETTING_RANGES.get(key)
+        if limits is not None and not (int(limits[0]) <= out <= int(limits[1])):
+            # 越界不静默钳制：`预算 -1` 被钳成 0（= 不限额度）再回执「已设为 0」
+            # 会让用户以为省了额度，实际是放开了。拒绝并把合法范围交回调用方。
+            return False, value
+        return True, out
+    if kind == "float":
+        try:
+            out = float(value)
+        except (TypeError, ValueError):
+            return False, value
+        if out != out or out in (float("inf"), float("-inf")):
+            return False, value
+        return True, out
+    if kind in ("tuple", "list"):
+        if isinstance(value, (list, tuple)):
+            return True, list(value)
+        text = str(value).strip()
+        if not text:
+            return True, []
+        parts = re.split(r"[,，、\s]+", text)
+        return True, [part.strip() for part in parts if part.strip()]
+    if kind == "dict":
+        return (True, value) if isinstance(value, dict) else (False, value)
+    return True, str(value)
+
+
 class HumanoidCore(Star):
     def __init__(self, context: Context, config: Any = None) -> None:
         super().__init__(context)
@@ -1701,6 +1766,17 @@ class HumanoidCore(Star):
         _ACTIVE_PLUGIN = self
         _FACADE = None
 
+        # 网页面板后端。注册失败只影响面板，不影响聊天主链路，所以整体兜住。
+        self._panel_api: PanelApi | None = None
+        try:
+            self._panel_api = PanelApi(self, logger, data_dir)
+            panel_routes = self._panel_api.register(context)
+            logger.info(
+                f"{LOG_PREFIX} 面板接口已注册 {len(panel_routes)} 个: {", ".join(panel_routes)}"
+            )
+        except Exception as exc:  # noqa: BLE001 - 面板坏了不该让插件加载失败
+            logger.warning(f"{LOG_PREFIX} 面板接口注册失败: {exc}")
+
         logger.info(f"{LOG_PREFIX} 插件已加载 (v{__version__})")
 
     @property
@@ -1793,6 +1869,18 @@ class HumanoidCore(Star):
         if _ACTIVE_PLUGIN is self:
             _ACTIVE_PLUGIN = None
             _FACADE = None
+        # 停用（不是重载）时宿主不会清 registered_web_apis，旧 handler 会一直留在表里
+        # 指向已经停掉的实例。这里摘掉属于自己这一份的条目；重载时新实例已经注册过
+        # 同 route，旧实例的 terminate 绝不能把新的删掉（靠 handler 归属判断）。
+        if self._panel_api is not None:
+            try:
+                dropped = self._panel_api.unregister(getattr(self, "context", None))
+                if dropped:
+                    logger.info(f"{LOG_PREFIX} 面板接口已注销 {dropped} 个")
+            except Exception as exc:
+                logger.warning(f"{LOG_PREFIX} 注销面板接口失败: {exc}")
+            finally:
+                self._panel_api = None
         # P2-01：清理段用 try/finally 保证「状态一定落盘、session 一定关」。
         # 以前任何一步抛错就跳过后续，卸载变成报错事件、这轮状态还可能丢。
         try:
@@ -2508,8 +2596,11 @@ class HumanoidCore(Star):
         value = parts[1].strip() if len(parts) > 1 else ""
         key = self.SETTINGS_ALIASES.get(key_word)
         if not key:
+            key = self._resolve_raw_setting_key(key_word)
+        if not key:
             yield event.plain_result(
                 "不认识这一项。能改的：" + "、".join(self.SETTINGS_ALIASES)
+                + "\n也可以直接写配置键名，例如 /拟人 设置 weather_enabled 开（键名见面板设置页）"
                 + "\n例：/拟人 设置 城市 大阪"
             )
             return
@@ -2549,51 +2640,17 @@ class HumanoidCore(Star):
             else:
                 yield event.plain_result("✅ 已取消单独穿搭，回到按人设自动判。")
             return
-        raw_config = self._config_box.raw
-        if not isinstance(raw_config, dict):
-            yield event.plain_result("配置不是可写的字典，这次没改。请去面板里改。")
-            return
-        current = raw_config.get(key)
         if not value:
+            raw_config = self._config_box.raw
+            current = raw_config.get(key) if isinstance(raw_config, dict) else None
             yield event.plain_result(
                 f"「{key_word}」现在是 {current!r}；要改就写：/拟人 设置 {key_word} 新值"
             )
             return
-        new_value = _coerce_setting(key, value, current)
-        if new_value is None:
-            limits = INT_SETTING_RANGES.get(key)
-            extra = f"（合法范围 {limits[0]}~{limits[1]}）" if limits is not None else ""
-            yield event.plain_result(
-                f"「{value}」不是这一项能接受的值{extra}。当前值：{current!r}"
-            )
-            return
-        # 间隔是 min≤max 的一对，而这一条只写 min：越过上限会造出 120~60 的倒置区间。
-        if key == "schedule_min_interval_minutes":
-            limit = _interval_conflict(new_value, raw_config.get("schedule_max_interval_minutes"))
-            if limit is not None:
-                yield event.plain_result(
-                    f"间隔下限不能大于上限（当前上限 {limit} 分钟）。"
-                    f"先写「/拟人 设置 间隔 {limit}」，或去面板把「间隔上限」改大。"
-                )
-                return
-        raw_config[key] = new_value
-        saved = True
-        save = getattr(raw_config, "save_config", None)
-        if callable(save):
-            try:
-                save()
-            except Exception as exc:
-                saved = False
-                logger.warning(f"{LOG_PREFIX} 设置写回失败: {exc}")
-        # 所有服务都拿 `lambda: box()` 读配置，换掉内部实例就全链路生效，不用逐个通知角色。
-        self._config_box.reload()
-        # 回执报**生效值**而不是用户输入：解析层会钳制/退回默认值，报原话会让
-        # 「回执说 -1、实际 0」这类不一致再出现（设置项与生效值必须是同一个数）。
-        effective = getattr(self._config, key, new_value)
-        yield event.plain_result(
-            f"✅ {key_word} 已设为 {effective!r}"
-            + ("（未能写入配置文件，重启后会回到旧值）" if not saved else "")
-        )
+        # 真正的写入统一走 apply_setting：面板的「设置」页调的是同一个方法，
+        # 两处共享类型钳制、间隔校验与生效值回执，不会出现「指令能改、面板改不动」。
+        result = self.apply_setting(key, value, label=key_word)
+        yield event.plain_result(str(result.get("message") or "没改成功"))
 
     def _settings_summary(self, core=None) -> str:
         cfg = self._config
@@ -2640,6 +2697,201 @@ class HumanoidCore(Star):
         lines.append(f"- 调试日志：{'开' if cfg.debug_mode else '关'}")
         lines.append("改完立即生效；进阶项用 /拟人 重载 刷新。")
         return "\n".join(lines)
+
+    def _panel_note_block(self, core: Any) -> str:
+        """面板记事：面板里写的一句话，进下一轮提示词，半小时后自己失效。
+
+        只读不写盘——每轮 LLM 请求都改状态会让 flush 白跑一次。过期项在
+        下一次面板写入时顺手清掉。
+        """
+        scope = getattr(core, "_scope", None)
+        if scope is None:
+            return ""
+        queue = scope.get_self("panel_notes", [])
+        if not isinstance(queue, list) or not queue:
+            return ""
+        now = time.time()
+        lines = []
+        for item in queue:
+            if not isinstance(item, dict):
+                continue
+            try:
+                ts = float(item.get("ts") or 0)
+            except (TypeError, ValueError):
+                ts = 0.0
+            if ts and now - ts > 1800:
+                continue
+            text = str(item.get("text") or "").strip()
+            if text:
+                lines.append(text)
+            if len(lines) >= 3:
+                break
+        if not lines:
+            return ""
+        body = "\n".join(f"- {t}" for t in lines)
+        return (
+            "【面板刚塞给她的一句话】\n"
+            f"{body}\n"
+            "这句是她此刻真的想说的，找机会自然地说出口；不要解释这句话是哪来的。"
+        )
+
+    def facade(self) -> Any:
+        """给面板/别的插件拿只读门面（与模块级 get_core_facade 同一份）。"""
+        return get_core_facade()
+
+    def apply_setting(self, key: str, value: Any, label: str = "") -> dict:
+        """写一项配置并立刻生效。**指令与面板共用这一条通道。**
+
+        为什么要有这个方法：面板新增了设置页，如果它自己写 raw_config + save_config，
+        就会绕过指令路径里的类型钳制与「间隔下限不能大于上限」校验——同一个键两条
+        写入路径行为不同，是最难查的那种不一致。
+
+        返回 {"ok", "key", "effective", "saved", "message"}：
+
+        * ok=False 时 message 就是给用户看的原因；
+        * ok=True 时 effective 是**解析层生效值**（不一定是用户输入：字符串会被转成
+          声明的类型），面板直接回显它，用户看到的就一定是真在跑的数值。
+        """
+        name = label or str(key)
+        raw_config = self._config_box.raw
+        if not isinstance(raw_config, dict):
+            return {
+                "ok": False,
+                "key": key,
+                "effective": None,
+                "saved": False,
+                "message": "配置不是可写的字典，这次没改。请重启插件后再试。",
+            }
+        known = key in raw_config or key in HumanoidConfig.__dataclass_fields__
+        if not known:
+            return {
+                "ok": False,
+                "key": key,
+                "effective": None,
+                "saved": False,
+                "message": f"不认识这一项 {key}",
+            }
+        current = raw_config.get(key)
+        ok, new_value = _typed_setting_value(key, value)
+        if not ok:
+            limits = INT_SETTING_RANGES.get(key)
+            extra = f"（合法范围 {limits[0]}~{limits[1]}）" if limits is not None else ""
+            return {
+                "ok": False,
+                "key": key,
+                "effective": current,
+                "saved": False,
+                "message": f"「{value}」不是这一项能接受的值{extra}。当前值：{current!r}",
+            }
+        # 间隔是一对：只写下限会让 120 下限 / 60 上限 这种倒置区间成立。面板上是两根
+        # 滑杆，撞车概率远高于指令，所以**两个方向都挡**（旧指令路径只挡了下限）。
+        if key in ("schedule_min_interval_minutes", "schedule_max_interval_minutes"):
+            other_key = (
+                "schedule_max_interval_minutes"
+                if key == "schedule_min_interval_minutes"
+                else "schedule_min_interval_minutes"
+            )
+            try:
+                here, other = int(new_value), int(raw_config.get(other_key))
+                inverted = here > other if key == "schedule_min_interval_minutes" else other > here
+            except (TypeError, ValueError):
+                inverted = False
+            if inverted:
+                if key == "schedule_min_interval_minutes":
+                    detail = f"间隔下限 {here} 不能大于上限 {other}"
+                else:
+                    detail = f"间隔上限 {here} 不能小于下限 {other}"
+                return {
+                    "ok": False,
+                    "key": key,
+                    "effective": current,
+                    "saved": False,
+                    "message": f"{detail}，这次没改。先把对侧改到能容纳它的位置。",
+                }
+        raw_config[key] = new_value
+        saved = True
+        save = getattr(raw_config, "save_config", None)
+        if callable(save):
+            try:
+                save()
+            except Exception as exc:  # noqa: BLE001 - 写盘失败要如实回执，不能装作成功
+                saved = False
+                logger.warning(f"{LOG_PREFIX} 设置写回失败: {exc}")
+        # 所有服务都拿 `lambda: box()` 读配置，换掉内部实例就全链路生效。
+        self._config_box.reload()
+        effective = getattr(self._config, key, new_value)
+        message = f"✅ {name} 已设为 {effective!r}"
+        if not saved:
+            message += "（未能写入配置文件，重启后会回到旧值）"
+        return {
+            "ok": True,
+            "key": key,
+            "effective": effective,
+            "saved": saved,
+            "message": message,
+        }
+
+    def diagnostics_bundle(self, role_id: str = "") -> dict:
+        """诊断页要的那一份东西：与 /拟人 诊断 同一份报告，外加状态体积与配置错误横幅。
+
+        为什么不让面板自己拼：诊断报告是十几节的固定格式，拼第二遍就会与命令输出
+        「同一件事两种说法」。这里只做**取数**，正文由 engine.diagnostics_text 给。
+        任何一项取不到都只影响自己那一段，不让整页打不开。
+        """
+        rid = str(role_id or "").strip()
+        result: dict = {"role_id": rid}
+        core = None
+        try:
+            if rid:
+                core = self.role_manager.get_existing(rid)
+            if core is None:
+                existing = self.role_manager.get_all()
+                core = existing[0] if existing else None
+        except Exception as exc:  # noqa: BLE001 - 取不到实例只影响正文
+            result["core_error"] = f"{type(exc).__name__}: {exc}"
+        if core is not None:
+            result["role_id"] = str(getattr(core, "role_id", rid) or rid)
+            try:
+                result["text"] = self.engine.diagnostics_text(core)
+            except Exception as exc:  # noqa: BLE001 - 与 /拟人 诊断 同样的兜底
+                result["text"] = f"诊断生成失败：{type(exc).__name__}: {exc}"
+            try:
+                result["state_size"] = list(state_size_lines(core) or [])
+            except Exception as exc:  # noqa: BLE001
+                result["state_size"] = [f"状态体积取不到：{type(exc).__name__}: {exc}"]
+            try:
+                scope = getattr(core, "_scope", None)
+                users = getattr(scope, "data", None)
+                if isinstance(users, dict):
+                    raw_users = users.get("users")
+                    if isinstance(raw_users, dict):
+                        result["user_count"] = len(raw_users)
+            except Exception:
+                pass
+        else:
+            result["text"] = "还没有活着的角色实例：先让 bot 收到一条消息再来。"
+        try:
+            result["banner"] = list(config_error_banner(self._config_box.load_error) or [])
+        except Exception as exc:  # noqa: BLE001
+            result["banner"] = [f"配置错误横幅取不到：{type(exc).__name__}: {exc}"]
+        return result
+    def _resolve_raw_setting_key(self, word: str) -> str | None:
+        """别名表没命中时，退一步认配置键名本身。
+
+        为什么要有这一条：面板把 117 项标了 invisible，原生配置页只剩 46 项。
+        宿主 4.27.5~4.29 还没有插件页面，那 117 项在界面上无处可改——聊天指令是
+        唯一兜底入口，所以这里必须能按键名直接改。键名从两处认：已落盘的 raw，
+        以及 HumanoidConfig 的字段（配置里没写过也能改）。
+        """
+        word = (word or "").strip()
+        if not word:
+            return None
+        raw = getattr(self._config_box, "raw", None)
+        if isinstance(raw, dict) and word in raw:
+            return word
+        if word in HumanoidConfig.__dataclass_fields__:
+            return word
+        return None
 
     def _reload_config(self) -> dict:
         """重载配置：能读盘就从盘上读（P2-11），返回一段可自查的来源信息。
@@ -3576,10 +3828,16 @@ class HumanoidCore(Star):
             except Exception as exc:
                 logger.debug(f"{LOG_PREFIX} 自我认知注入失败，本轮跳过: {exc}")
                 self_note = ""
+            # 面板记事：面板里塞的那句话，进本轮提示词，半小时后自己失效。
+            panel_note = ""
+            try:
+                panel_note = self._panel_note_block(core)
+            except Exception:
+                panel_note = ""
             blocks = [
                 block
                 for block in (state_note, injection, closing_note, evidence_note,
-                              psyche_note, psyche_urge, self_note)
+                              psyche_note, psyche_urge, self_note, panel_note)
                 if block
             ]
             if blocks:

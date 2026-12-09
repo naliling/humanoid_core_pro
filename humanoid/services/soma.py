@@ -140,6 +140,18 @@ def _sleep_window(slots: list[dict]) -> tuple[float, float] | None:
     return start / 60.0, end / 60.0
 
 
+#: 面板自由台可写的身体量。顺序即面板展示顺序；`asleep` 不在里面（算出来的）。
+SOMA_WRITABLE: tuple[str, ...] = (
+    "sleep_pressure",
+    "sleep_debt",
+    "hunger",
+    "discomfort",
+    "chill",
+    "arousal",
+    "social_desire",
+)
+
+
 class SomaService:
     """一个角色的身体。所有轴都存在 role self 的 `soma` 子字典里。"""
 
@@ -1286,6 +1298,31 @@ class SomaService:
     def discomfort_factor(self) -> float:
         """不适感对精力消耗的放大系数。"""
         return 1.0 + self._get("discomfort", 0.0) / 220.0
+
+    def set_values(self, changes: dict[str, Any]) -> dict[str, float]:
+        """面板自由台：在 0~100 区间内直接改身体数值。
+
+        只接受 snapshot() 里那七个可写的量。**越界一律由调用方先拒绝**，这里只做
+        兜底的 clamp：面板已经校验过，服务层再挡一次是为了别的调用方（将来的
+        /拟人 设置）不会绕过区间。`asleep` 是算出来的，不接受写入。
+        """
+        applied: dict[str, float] = {}
+        for key in SOMA_WRITABLE:
+            if key not in changes:
+                continue
+            try:
+                value = float(changes[key])
+            except (TypeError, ValueError):
+                continue
+            if not math.isfinite(value):
+                continue
+            self._set(key, _clamp(value))
+            applied[key] = _rounded(_clamp(value))
+        if applied:
+            # 改完要让下一次 tick 重新按新值积分，也要落盘（面板改完用户可能立刻重启）
+            self._persisted = None
+            self._scope.mark_dirty()
+        return self.snapshot()
 
     def reset(self) -> None:
         self._scope.self_state["soma"] = {"last_tick": _rounded(self._time())}
