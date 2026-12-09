@@ -774,6 +774,18 @@ class PanelApi:
             except Exception:
                 data["suspended"] = {}
             try:
+                # value / text 都是 SocialEnergyService 的 @property，按属性读。
+                data["social"] = {
+                    "value": float(core.social.value),
+                    "text": str(core.social.text or ""),
+                }
+            except Exception:
+                data["social"] = {}
+            try:
+                data["outfit"] = str(core.outfit_override() or "")
+            except Exception:
+                pass
+            try:
                 st = core.schedule.status()
                 data["schedule"] = {
                     "date": st.get("date"),

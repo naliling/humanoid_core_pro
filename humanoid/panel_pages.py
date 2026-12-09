@@ -573,7 +573,6 @@ class PanelPages:
                 continue
             out[key] = value if isinstance(value, (dict, list)) else {"value": value}
         for key, getter in (
-            ("source_text", lambda: schedule.source_text()),
             ("active", lambda: schedule.current_activity()),
             ("current", lambda: schedule.current_slot()),
         ):
@@ -581,6 +580,14 @@ class PanelPages:
                 out[key] = getter()
             except Exception as exc:
                 out[key] = f"{type(exc).__name__}: {exc}"
+        # source_text 是 ScheduleService 的 @property（services/schedule.py:2856），
+        # 当方法调用会拿到 str 再被调用一次，报 "'str' object is not callable"。
+        # 这里两种形态都接受，避免以后改成方法又坏一次。
+        try:
+            src = getattr(schedule, "source_text", "")
+            out["source_text"] = src() if callable(src) else src
+        except Exception as exc:
+            out["source_text"] = f"{type(exc).__name__}: {exc}"
         return out
 
     def relations_payload(

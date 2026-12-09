@@ -360,6 +360,19 @@ function fmtTime(epoch) {
   const p = (x) => (x < 10 ? "0" + x : String(x));
   return p(d.getHours()) + ":" + p(d.getMinutes());
 }
+/* 日程的 activity 是对象（name/started_at/expected_end/remaining_minutes），
+   直接拼字符串会变成 [object Object]；统一在这里转成一行。 */
+function activityText(a) {
+  if (!a) return "";
+  if (typeof a === "string") return a;
+  if (!isObj(a)) return String(a);
+  const name = a.name || a.text || a.activity || a.summary || "";
+  const span = a.started_at && a.expected_end ? "（" + a.started_at + "–" + a.expected_end + "）" : "";
+  const left = typeof a.remaining_minutes === "number" ? "，还剩 " + Math.max(0, Math.round(a.remaining_minutes)) + " 分钟" : "";
+  const loc = a.location ? " · " + a.location : "";
+  return (name || "正在进行") + span + loc + left;
+}
+
 /* 通用取值：对象最多展开两层 —— 字段形状变了也只是少显示，不至于整页空白 */
 function renderValue(v, depth) {
   depth = depth || 0;
@@ -734,7 +747,12 @@ async function renderDay(s) {
   const items = [];
   const nowText = dd && dd.active ? (typeof dd.active === "string" ? dd.active : (dd.active.activity || dd.active.text || "")) : day.doing;
   if (nowText) items.push({ t: "此刻", d: nowText, hot: true });
-  segs.forEach(function (x) { const t = slotOf(x); if (t) items.push({ t: "排好的段", d: t }); });
+  segs.forEach(function (x) {
+    const t = slotOf(x);
+    if (!t) return;
+    const mood = isObj(x) && x.emotion ? "　" + x.emotion : "";
+    items.push({ t: (isObj(x) && x.location) || "日程", d: t + mood });
+  });
   (day.done || []).forEach(function (x) { items.push({ t: "已经做过", d: x }); });
   (day.next || []).forEach(function (x) { items.push({ t: "接下来", d: x }); });
   (day.wants || []).forEach(function (x) { items.push({ t: "想做", d: x }); });
@@ -752,7 +770,14 @@ async function renderDay(s) {
   if (dd && dd.source_text) side.push('<div class="kv"><span>日程来源</span><span>' + esc(dd.source_text) + "</span></div>");
   const sp = (dd && dd.suspended) || {};
   if (sp && sp.event) side.push('<div class="kv"><span>被打断</span><span>' + esc(sp.event) + " · 还能回去 " + fmtNum(sp.ttl_left_minutes || 0) + " 分钟</span></div>");
-  const routineHtml = Object.keys(routine).length ? renderValue(routine) : '<div class="hint">没有作息信息。</div>';
+  // 作息只挑人能读的：configured_night 是 [23, 6] 这种小时数，
+  // night_start_hour / night_source 一类的原始键直接铺出来只会让人看不懂。
+  const nightWin = Array.isArray(routine.configured_night) && routine.configured_night.length === 2
+    ? String(routine.configured_night[0]).padStart(2, "0") + ":00–" + String(routine.configured_night[1]).padStart(2, "0") + ":00"
+    : "";
+  if (nightWin) side.push('<div class="kv"><span>夜里的时段</span><span>' + esc(nightWin) + "</span></div>");
+  if (typeof routine.sleep_need_hours === "number") side.push('<div class="kv"><span>需要的睡眠</span><span>' + fmtNum(routine.sleep_need_hours) + " 小时</span></div>");
+  const routineHtml = "";
   const ops = '<div class="row"><div class="lbl"><b>重排 / 打断 / 继续</b><span class="hint">重排会重新生成今天剩下的段；打断会停下当前这段，继续是回去接着做</span></div>'
     + '<div class="ctl" style="gap:8px;flex-wrap:wrap">'
     + '<button class="btn primary" data-act="schedule" data-op="reset">重排今天</button>'
@@ -866,7 +891,10 @@ function renderMind(s) {
     return;
   }
   const head = [];
-  if (typeof p.pressure === "number") {
+  const unavailable = p.available === false;
+  if (unavailable) {
+    head.push("<div class=\"hint\">心理层没启用：" + esc(p.reason || "配置里关了 psyche，她没有心理账") + "。这一页只剩身体感受是真的。</div>");
+  } else if (typeof p.pressure === "number") {
     head.push("<div class=\"big\">" + fmtNum(p.pressure * 100) + "%</div>");
     head.push("<div class=\"hint\">主动压强 —— 越高越说明她心里憋着话</div>");
     head.push("<div class=\"bar\"><i style=\"width:" + Math.min(100, p.pressure * 100) + "%\"></i></div>");
@@ -989,7 +1017,7 @@ async function renderFree() {
   ].join("") + concernsHtml, psy.need_label ? "现在最缺的是：" + String(psy.need_label) : ""));
 
   const schedRows = [
-    "<div class='kv'><span>此刻在做</span><span>" + esc(sched.activity || "还没有日程") + "</span></div>",
+    "<div class='kv'><span>此刻在做</span><span>" + esc(activityText(sched.activity) || sched.active || "还没有日程") + "</span></div>",
     "<div class='kv'><span>今天分段</span><span>" + esc(sched.slots === undefined ? "—" : String(sched.slots)) + " 段</span></div>",
     "<div class='kv'><span>醒来时刻</span><span>" + esc(sched.wake_at || "—") + "</span></div>",
   ].join("");
@@ -1021,7 +1049,9 @@ async function renderFree() {
     : "<div class='hint'>填了用户 ID 才看得到关系。</div>";
   cards.push(freeCard("关系（只读）", relRows, "阶段只能靠聊出来，这里不给跳——跳了等于改写关系史"));
 
-  const socialNow = isObj(snap.social) ? snap.social : null;
+  // 不要拿 soma.social_desire 顶替：那是「想说话的强度」，不是社交电量，
+  // 两者方向、量纲都不同，混用会让同一个数在两张卡上一个 100 一个 0.1。
+  const socialNow = isObj(snap.social) && snap.social.value !== undefined ? snap.social : null;
   cards.push(freeCard("社交电量",
     "<div class='kv'><span>现在</span><span>" + (socialNow ? fmtNum(socialNow.value) : "读不到") + "</span></div>" +
     "<div class='row'><div class='ctl'><button class='btn' data-act='social'>回满</button></div></div>",
@@ -1252,6 +1282,7 @@ async function renderRoles(force) {
 }
 
 /* 自我页：认知条目 + 私生活与授权 */
+const PACE_TEXT = { steady: "平稳", slow: "慢热", fast: "急", varied: "多变", calm: "安静", playful: "爱闹" };
 async function renderSelf(force) {
   const page = $("[data-page=\"self\"]");
   if (!page) return;
@@ -1270,7 +1301,7 @@ async function renderSelf(force) {
   const counts = d.counts || {};
   const head = card("现在有多少条", [
     rowKV("已确认", counts.stable == null ? "—" : String(counts.stable)),
-    rowKV("候选", counts.candidates == null ? "—" : String(counts.candidates)),
+    rowKV("候选", counts.candidate == null ? String((d.candidates || []).length) : String(counts.candidate)),
     rowKV("有争议", counts.disputed == null ? "—" : String(counts.disputed)),
   ].join(""), "这些是模型自己攒出来的认知，面板只做确认/改写/退役，不凭空新增");
   const entryRows = function (list, actions) {
@@ -1300,7 +1331,7 @@ async function renderSelf(force) {
 
   const p = d.private || {};
   const privRows = p.available === false ? "<div class=\"hint\">私生活层还没起来。</div>" : [
-    rowKV("性子", p.pace || "—"),
+    rowKV("性子", PACE_TEXT[p.pace] || p.pace || "—"),
     rowKV("独处需要", (p.solitude_need == null ? "—" : p.solitude_need + "%")),
     rowKV("事后要缓", (p.aftercare_need == null ? "—" : p.aftercare_need + "%")),
     rowKV("此刻倾向", (p.orientation_text || "—")),
@@ -1453,7 +1484,7 @@ async function renderMemory(force) {
 
 /* 「此刻」页补的两块：她自己的状态、主动机会与材料 */
 function stateCards(s) {
-  const social = isObj(s.social) ? s.social : null;
+  const social = isObj(s.social) && s.social.value !== undefined ? s.social : null;
   const weather = isObj(s.weather) ? s.weather : null;
   const process = isObj(s.process) ? s.process : null;
   const outfit = s.outfit;
@@ -1465,8 +1496,10 @@ function stateCards(s) {
   }
   if (weather) {
     const bits = [];
-    if (weather.text) bits.push(weather.text);
-    if (weather.temperature != null) bits.push(weather.temperature + "°C");
+    if (weather.env) bits.push(weather.env);
+    else if (weather.weather) bits.push(weather.weather);
+    else if (weather.text) bits.push(weather.text);
+    if (weather.temperature != null && !weather.env) bits.push(weather.temperature + "°C");
     if (weather.location) bits.push(weather.location);
     if (weather.stale) bits.push("（数据可能过期）");
     rows.push("<div class=\"kv\"><span>天气</span><span>" + esc(bits.join(" · ") || "读不到") + "</span></div>");
@@ -1486,12 +1519,19 @@ function chanceCard(s) {
   const rows = [];
   if (Array.isArray(ops) && ops.length) {
     rows.push("<div class=\"hint\">现在可以主动做的事</div><ul class=\"feed\">" + ops.slice(0, 6).map(function (o) {
-      return "<li>" + esc(typeof o === "string" ? o : (o.text || o.reason || JSON.stringify(o))) + "</li>";
+      if (typeof o === "string") return "<li>" + esc(o) + "</li>";
+      const head = o.title || o.text || o.reason || o.kind || "一件事";
+      const meta = [o.source, o.detail, typeof o.expires_at === "number" ? "到 " + fmtTime(o.expires_at) : ""]
+        .filter(function (x) { return x !== undefined && x !== null && String(x).trim() !== ""; }).join(" · ");
+      return "<li>" + esc(head) + (meta ? "<div class=\"meta\">" + esc(meta) + "</div>" : "") + "</li>";
     }).join("") + "</ul>");
   }
   if (Array.isArray(mats) && mats.length) {
     rows.push("<div class=\"hint\">能拿来用的材料</div><ul class=\"feed\">" + mats.slice(0, 6).map(function (m) {
-      return "<li>" + esc(typeof m === "string" ? m : (m.text || m.summary || JSON.stringify(m))) + "</li>";
+      if (typeof m === "string") return "<li>" + esc(m) + "</li>";
+      const head = m.title || m.text || m.summary || m.what || m.kind || "一份材料";
+      const meta = [m.source, m.who, m.at ? fmtTime(m.at) : ""].filter(function (x) { return x !== undefined && x !== null && String(x).trim() !== ""; }).join(" · ");
+      return "<li>" + esc(head) + (meta ? "<div class=\"meta\">" + esc(meta) + "</div>" : "") + "</li>";
     }).join("") + "</ul>");
   }
   if (!rows.length) return "";
@@ -1705,10 +1745,21 @@ function resetBtn(item) {
   return "<button class=\"btn ghost\" data-act=\"set_reset\" data-key=\"" + esc(item.key) + "\" title=\"写回默认值\">恢复默认</button>";
 }
 
+// schema 里很多 description 的第一行就是标题本身，直接渲染会把标题念两遍。
+// 只去掉「与标题逐字相同的第一行」，剩下的说明照旧。
+function cleanDesc(text, title) {
+  const raw = String(text == null ? "" : text).trim();
+  if (!raw) return "";
+  const head = raw.split("\n")[0].trim();
+  if (title && head === String(title).trim()) return raw.slice(head.length).trim();
+  return raw;
+}
+
 function rowHtml(item) {
   const hidden = !!item.invisible;
   const cls = "row" + (hidden ? " is-hidden" : "") + (item.collapsed ? " advanced" : "");
-  const desc = item.desc ? "<div class=\"desc\">" + esc(item.desc) + "</div>" : "";
+  const descText = cleanDesc(item.desc, item.title);
+  const desc = descText ? "<div class=\"desc\">" + esc(descText) + "</div>" : "";
   const def = item.default !== undefined ? "<span class=\"hint\">默认 " + esc(String(item.default)) + "</span>" : "";
   const open = "<div class=\"" + cls + "\" data-key=\"" + esc(item.key) + "\"" + (hidden ? " hidden" : "") + ">";
   const label = "<div class=\"lbl\"><b>" + esc(item.title || item.key) + "</b><span class=\"mono\">" + esc(item.key) + "</span>" + def + desc + "</div>";
@@ -1885,8 +1936,8 @@ async function renderDiag() {
     kvRow("状态体积", sizeText(ov.state_bytes) + (ov.state_mtime ? " · 最后写 " + String(ov.state_mtime) : "")),
     kvRow("落盘失败", "累计 " + (ov.flush_failures || 0) + " 次 · 连续 " + (ov.consecutive_failures || 0) + " 次"),
     kvRow("最后一次错误", ov.last_write_error || "没有"),
-    kvRow("上次写盘", (ov.last_payload_bytes ? sizeText(ov.last_payload_bytes) : "—") + " · 序列化 " + (ov.last_serialize_ms === undefined ? "—" : ov.last_serialize_ms + " ms") + " · 脏标记 " + (ov.dirty ? "有" : "无")),
-    kvRow("角色", (ov.roles || []).length + " 个"),
+    kvRow("上次写盘", (ov.last_payload_bytes ? sizeText(ov.last_payload_bytes) : "—") + " · 序列化 " + (typeof ov.last_serialize_ms === "number" ? (Math.round(ov.last_serialize_ms * 10) / 10) + " ms" : "—") + " · 脏标记 " + (ov.dirty ? "有" : "无")),
+    kvRow("角色", (typeof ov.roles === "number" ? ov.roles : (ov.roles || []).length) + " 个"),
     kvRow("时钟", (ov.clock_now || "—") + (ov.city ? " · " + ov.city : "")),
     "<div style='margin-top:8px'><div style='font-size:12px;opacity:.7;margin-bottom:4px'>各服务</div>" + (svcLine || "<span class='hint'>读不到</span>") + "</div>",
   ].join("");

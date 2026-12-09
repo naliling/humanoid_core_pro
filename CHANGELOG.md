@@ -15,6 +15,22 @@
 >
 > ⚠️ 每次更新都有可能带来默认值变化，更新后请留意一下配置项~
 
+## v4.3.22 — 面板读到的就是她真正的数据（2026-12-10）
+
+- **关系页不再显示「名下 0 人」。** 改动：`RoleScope` 新增 `_persona_id()`，按「本任务绑定的 persona → role_id 本身就是 persona 键 → 用户在 role_accounts 里的归属」三段解析该读写哪个分区，`_users()` / `peek_user()` / `peek_user_ids()` 全部改走它。原因：数据分区由 ContextVar 决定，而它只在处理消息的任务里被 `bind_persona()` 绑定；面板是 web api 任务，没有消息上下文，`_active_persona` 恒为空，于是 `persona-id:娜莉灵` 的用户表被读成 `roles` 桶里那份空表（真机上 2499 个用户全在 `persona_relations`），关系页显示 0，写好感也会写进另一个桶、改完看不见。理由：`persona-id:<名字>` 这种角色在 state.json 里既是 roles 的键也是 persona_relations 的键，这个对应关系是数据自身的不变量，不依赖运行时上下文。边界：ContextVar 有值时仍然优先（消息路径行为不变）；role_id 不在 `persona_relations` 里时照旧用角色自己的 users 分区。
+- **「一天」页不再报 `'str' object is not callable`。** 改动：`day_payload` 读 `source_text` 时先取属性再判断是否可调用。原因：`ScheduleService.source_text` 是 `@property`，当方法调用等于把返回的字符串再调一次。理由：两种形态都接受，以后改回方法也不会再坏一次。
+- **自由台的「此刻在做」不再显示 `[object Object]`。** 改动：新增 `activityText()` 把日程活动对象渲染成「名字（起–止）· 地点，还剩 N 分钟」，「主动与材料」也只渲染 title/text/reason 与来源时间。原因：这两处早先把对象直接拼进字符串。
+- **「社交电量」与「穿着」两块真正有数了。** 改动：`h_state` 补 `social`（`social.value` / `social.text`，两者都是 @property）与 `outfit`。原因：页面早先拿不到这两块，只能显示占位。边界：不再用 `soma.social_desire` 顶替——那是「想说话的强度」且方向相反，混用会让同一个数在一张卡上显示 100、另一张显示 0.1。
+- **「自我」页的条数与候选列表对得上。** 改动：条数读 `counts.candidate`（`SelfModel.counts()` 的键是单数），缺字段时回落列表长度。原因：页面读的是 `counts.candidates`，恒为 undefined，于是「候选」显示「—」而下面明明列着 6 条。
+- **心事页在心理层关闭时说清楚为什么空。** 改动：`psyche.available === false` 时显示「心理层没启用：<原因>，这一页只剩身体感受是真的」，不再摆一个 0%。
+- **诊断页的两处读数修正。** 改动：「角色」按数字读（后端给的是个数，页面当数组取 length 才显示 undefined），「上次写盘」的序列化耗时保留一位小数。
+- **私生活的「性子」显示中文。** 改动：`steady/slow/fast/varied/calm/playful` 映射成平稳/慢热/急/多变/安静/爱闹，未知值原样显示。
+- **天气块显示天气而不是地名。** 改动：优先用快照里的 `env` 整句（例如「天气：多云，气温 -1℃，湿度 93%」），再退回 `weather` 摘要与地点。原因：早先读的是 `text`/`temperature` 两个不存在的键，行里只剩 `Zelenogradsk,RU`。
+
+### 测试
+
+- 全量：`python -m unittest discover -s tests -t .` → **RAN 3839 / FAIL 0 / ERR 0 / skipped 1**（174.29 秒）。
+- 新增 `tests/test_panel_live_fixes.py` 15 条：persona 分区（只读列举、单条读取、写入落 persona 桶不落角色桶、普通角色仍用角色桶、绑定 persona 优先、关系页能看到真实人数与好感）、`source_text` 属性与方法两种形态、页面契约（`[object Object]` 泄漏路径、`counts.candidate` 单数、`weather.env`、心理层关闭提示、诊断角色数按数字、`PACE_TEXT` 中文映射）。
 ## v4.3.21 — 面板能真正拉到数据（2026-12-09）
 
 - **所有带参数的页签不再报 `Plugin bridge endpoint is invalid.`。** 改动：页面里的 `call()` 现在会把请求串里的 `?a=b` 拆下来，转成 `apiGet(endpoint, params)` 的第二个参数对象，endpoint 只留纯路径；`bootstrap`、`settings`、`roles` 这类不带参数的调用行为不变。原因：宿主注入的 bridge 对 endpoint 做严格校验（`plugin_page_bridge.js` 的 `te()`：含 `\`、`://`、`?`、`#` 一律抛 `Plugin bridge endpoint is invalid.`），而页面早先把 `panel/state?role_id=…` 整串当路径传进去，于是「此刻」「一天」「自我」「目标」「记忆」「关系」「诊断」这些带 `role_id`/`user_id` 的页签全部失败，只有 bootstrap 与设置页能打开——用户看到的就是「全都是这样」。理由：查询串在 `call()` 一处拆解，九处调用点不用各改一遍，也不会漏；参数对象是宿主 `apiGet` 的既有签名（`L.get(S(e.endpoint), {params: e.params || {}})`），不是新协议。边界：只影响 GET；POST 仍走 body，`?` 出现在路径里会被同样拆开。
