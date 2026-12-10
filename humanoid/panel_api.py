@@ -712,10 +712,24 @@ class PanelApi:
             version = str(_v)
         except Exception:
             version = ""
+        providers: List[Dict[str, Any]] = []
+        try:
+            lister = getattr(getattr(self._plugin, "context", None), "get_all_providers", None)
+            for prov in (lister() if callable(lister) else []) or []:
+                cfg = getattr(prov, "provider_config", None)
+                if not isinstance(cfg, dict):
+                    continue
+                pid = str(cfg.get("id") or "")
+                if not pid:
+                    continue
+                providers.append({"id": pid, "label": f"{pid}（{cfg.get('type') or 'provider'}）"})
+        except Exception:
+            providers = []
         return ok(
             {
                 "plugin": self.plugin_name,
                 "version": version,
+                "providers": providers,
                 "roles": roles,
                 "api_version": self._value_of(facade, "api_version", None) if facade is not None else None,
                 "capabilities": list(self._value_of(facade, "capabilities", []) or []) if facade is not None else [],
@@ -889,6 +903,9 @@ class PanelApi:
                     "hint": str(meta.get("hint", "") or "")[:200],
                     "collapsed": bool(meta.get("collapsed")),
                     "invisible": bool(meta.get("invisible")),
+                    # select_provider 这类宿主 _special：原生页是下拉框，面板要照做，
+                    # 否则只能手打 provider id，打错就是静默失效。
+                    "special": str(meta.get("_special", "") or ""),
                     "value": raw.get(key) if isinstance(raw, dict) and key in raw else meta.get("default"),
                 }
             )

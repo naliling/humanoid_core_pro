@@ -1728,6 +1728,23 @@ function ctlHtml(item) {
     const val = typeof v === "number" ? v : Number(v);
     return "<input type=\"number\" step=\"" + step + "\" data-key=\"" + key + "\" data-type=\"" + type + "\" value=\"" + (isFinite(val) ? val : "") + "\">";
   }
+  // 选模型：原生配置页渲染的是 provider 下拉框（_special=select_provider），
+  // 面板必须一致——手打 provider id 打错不会报错，只会一直用默认模型。
+  if (item.special === "select_provider" || /_provider_name$/.test(item.key)) {
+    const list = state.providers || [];
+    const cur = v == null ? "" : String(v);
+    let html = "<select data-key=\"" + key + "\" data-type=\"string\">";
+    html += "<option value=\"\"" + (cur ? "" : " selected") + ">（用默认模型）</option>";
+    list.forEach(function (p) {
+      const pid = String(p.id || "");
+      html += "<option value=\"" + esc(pid) + "\"" + (pid === cur ? " selected" : "") + ">" + esc(p.label || pid) + "</option>";
+    });
+    const known = list.some(function (p) { return String(p.id || "") === cur; });
+    if (cur && !known) {
+      html += "<option value=\"" + esc(cur) + "\" selected>" + esc(cur) + "（配置里没有这个模型）</option>";
+    }
+    return html + "</select>";
+  }
   if (type === "list" || type === "tuple") {
     const text = Array.isArray(v) ? v.join(", ") : String(v == null ? "" : v);
     return "<textarea rows=\"2\" data-key=\"" + key + "\" data-type=\"list\" placeholder=\"逗号或换行分隔\">" + esc(text) + "</textarea>";

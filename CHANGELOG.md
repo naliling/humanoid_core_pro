@@ -1,5 +1,20 @@
 # 更新日志
 
+## v4.3.23 — 该在原生配置页的设置都回来了（2026-12-10）
+
+**用户可见**：AstrBot 自带的配置页从 46 项回到 **66 项**——43 个开关、18 个文本项、5 个列表项全部回来；只剩 97 个纯数值调参（间隔、阈值、倍率）还只在面板里。
+
+**三个模型选择项回到原生页**：日程模型（`schedule_provider_name`）、日程兜底模型（`schedule_fallback_provider_name`）、情绪模型（`mood_provider_name`）在原生页里是 **provider 下拉框**，直接选；面板设置页也换成了同样的下拉，选项来自 AstrBot 当前装着的 provider（本机实测 17 个），当前值不在列表里时会多出一项「（配置里没有这个模型）」，提醒这个值已经失效。
+
+**根因**：4.3.12 为了「让原生页变短」，把 117 项统统标成 `invisible`。但 AstrBot 的 `invisible` 是**整项不渲染**，不是折叠——那 3 个 `_special: select_provider` 的模型项一起被藏掉，原生页因此没有模型下拉，只剩面板里的纯文本框。用户在面板里手打 provider id 没有任何校验，打错不报错、静默回落到默认模型，等于「设置改了却没生效」。
+
+**方案与理由**：`invisible` 只用于纯数值调参，开关（bool）、文本（string）、列表（list）与所有 `_special` 项一律可见。理由是这些项要么是行为开关、要么需要宿主专用控件；只有数值调参交给面板，原生页才算真的变短，而不是把必要设置藏起来。面板侧同步补齐：`h_settings` 每项新增 `special` 字段（透出 schema 的 `_special`），`h_bootstrap` 新增 `providers` 列表（`context.get_all_providers()`，取 `provider_config` 的 `id`/`type`），设置页遇到 `select_provider` 或 `*_provider_name` 一律渲染下拉。
+
+**边界**：不删键、不改默认值、不改顺序，已填的值不受影响；升级只是让原生页重新出现这些项。宿主是 4.27.5~4.29（没有插件页面）时，那 97 项纯数值调参仍可用 `/拟人 设置 <键名> <值>` 改。
+
+全量 `python -m unittest discover -s tests -t .`：**RAN 3848 / FAIL 0 / ERR 0 / skipped 1（151.50 秒）**。新增 `tests/test_panel_provider_visibility.py` 9 条：三个 provider 键非 invisible 且 `_special == select_provider`；bool/string/list 无一被隐藏；隐藏项全是 int/float；schema 仍 163 项；`h_bootstrap` 的 providers 列表（空 id 被跳过、缺 context 返回空）；`h_settings` 每项带 `special`；页面含 `select_provider`/`_provider_name`/「（用默认模型）」/「（配置里没有这个模型）」。未在真机逐页点开面板复核，面板契约由上述断言守住。
+
+
 <!--
 【给后续改这个仓库的 AI 看：渲染后用户看不到这段】
 
